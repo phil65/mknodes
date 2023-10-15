@@ -7,8 +7,7 @@ from mknodes.utils import log, reprhelpers, resources, xmlhelpers as xml
 
 
 if TYPE_CHECKING:
-    from mknodes.navs import mknav
-    from mknodes.pages import mkpage
+    import mknodes as mk
 
 
 logger = log.get_logger(__name__)
@@ -51,14 +50,14 @@ class MkCard(mknode.MkNode):
 
     ICON = "material/square-medium"
     STATUS = "new"
-    CSS = [resources.CSSFile("css/grid.css")]
+    CSS = [resources.CSSFile("grid.css")]
 
     def __init__(
         self,
         title: str,
         image: str,
         caption: str | None = None,
-        target: str | mkpage.MkPage | mknav.MkNav | None = None,
+        target: str | mk.MkPage | mk.MkNav | None = None,
         size: int = CARD_DEFAULT_SIZE,
         path_dark_mode: str | None = None,
         **kwargs: Any,
@@ -139,8 +138,8 @@ class MkCard(mknode.MkNode):
 
 
 if __name__ == "__main__":
-    from mknodes.pages import mkpage
+    import mknodes as mk
 
-    page = mkpage.MkPage("test", icon="material/puzzle-edit")
+    page = mk.MkPage("test", icon="material/puzzle-edit")
     card = MkCard.for_page(page)
     print(card)

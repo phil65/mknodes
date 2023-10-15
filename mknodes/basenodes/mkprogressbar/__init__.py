@@ -15,7 +15,7 @@ class MkProgressBar(mknode.MkNode):
     REQUIRED_EXTENSIONS = [resources.Extension("pymdownx.progressbar")]
     ICON = "fontawesome/solid/bars-progress"
     STATUS = "new"
-    CSS = [resources.CSSFile("css/progressbar.css")]
+    CSS = [resources.CSSFile("progressbar.css")]
 
     def __init__(
         self,
@@ -51,6 +51,7 @@ class MkProgressBar(mknode.MkNode):
             percentage=self.percentage,
             title=self.title,
             style=self.style,
+            _filter_empty=True,
         )
 
     def _to_markdown(self) -> str:

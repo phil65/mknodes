@@ -21,6 +21,10 @@ class MkPullRequestGuidelines(mkjinjatemplate.MkJinjaTemplate):
             kwargs: Keyword arguments passed to parent
         """
         super().__init__(template="pullrequest_guidelines.jinja", **kwargs)
+        import pathlib
+
+        p = pathlib.Path(__file__).parent
+        self.env.add_template_path(str(p))
 
     @classmethod
     def create_example_page(cls, page):

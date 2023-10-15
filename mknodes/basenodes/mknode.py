@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+import pathlib
 import re
 import time
 
@@ -10,7 +11,7 @@ from mknodes.basenodes import processors
 from mknodes.data import datatypes
 from mknodes.info import contexts
 from mknodes.treelib import node
-from mknodes.utils import log, resources
+from mknodes.utils import inspecthelpers, log, resources
 
 
 if TYPE_CHECKING:
@@ -139,16 +140,15 @@ class MkNode(node.Node):
     @property
     def env(self) -> environment.Environment:
         """The node jinja environment."""
-        # paths = []
-        # path = inspecthelpers.get_file(self.__class__)
-        # paths.append(pathlib.Path(path).parent)
-        # if self.parent_navs:
-        #     nav = self.parent_navs[-1]
-        #     file = nav.resolved_file_path
-        #     path = pathlib.Path(file).parent
-        #     paths.append(path)
-        # env = self.ctx.env.overlay(extra_loader=paths)
-        env = self.ctx.env
+        paths = []
+        path = inspecthelpers.get_file(self.__class__)  # type: ignore[arg-type]
+        paths.append(pathlib.Path(path).parent)  # type: ignore[arg-type]
+        if self.parent_navs:
+            nav = self.parent_navs[-1]
+            file = nav.resolved_file_path
+            path = pathlib.Path(file).parent
+            paths.append(path)
+        env = self.ctx.env.overlay(extra_loader=paths)
         env.globals["mknode"] = self
         env.set_mknodes_filters(parent=self)
         return env
@@ -282,11 +282,16 @@ class MkNode(node.Node):
 
     def get_node_resources(self) -> resources.Resources:
         """Return the resources specific for this node."""
+        import inspect
+
         extension = {k.extension_name: dict(k) for k in self.REQUIRED_EXTENSIONS}
         css_resources: list[resources.CSSType] = []
+        path_str = inspect.getfile(self.__class__)
+        path = pathlib.Path(path_str).parent
         for css in self.CSS:
             if isinstance(css, resources.CSSFile) and css.is_local():
-                text = self.env.render_template(css.link)
+                text = (path / css.link).read_text()
+                text = self.env.render_string(text)
                 css_resource = resources.CSSText(text, css.link)
                 css_resources.append(css_resource)
             else:
@@ -294,7 +299,8 @@ class MkNode(node.Node):
         js_resources: list[resources.JSType] = []
         for js_file in self.JS_FILES:
             if isinstance(js_file, resources.JSFile) and js_file.is_local():
-                text = self.env.render_template(js_file.link)
+                text = (path / js_file.link).read_text()
+                text = self.env.render_string(text)
                 js_resource = resources.JSText(
                     text,
                     js_file.link,

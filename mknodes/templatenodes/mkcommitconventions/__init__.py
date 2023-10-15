@@ -39,6 +39,10 @@ class MkCommitConventions(mkjinjatemplate.MkJinjaTemplate):
         """
         super().__init__(template="commit_conventions.jinja", **kwargs)
         self._commit_types = commit_types
+        import pathlib
+
+        p = pathlib.Path(__file__).parent
+        self.env.add_template_path(str(p))
 
     def __repr__(self):
         return reprhelpers.get_repr(
