@@ -25,7 +25,6 @@ class Navigation(dict):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.index_page: mkpage.MkPage | None = None
-        self.index_title: str | None = None
 
     def __setitem__(self, index: tuple | str, node: NavSubType):
         """Put a Navigation-type instance into the registry.
@@ -79,8 +78,8 @@ class Navigation(dict):
 
     def to_literate_nav(self) -> str:
         nav = navbuilder.NavBuilder()
-        if self.index_page and self.index_title:
-            nav[self.index_title] = pathlib.Path(self.index_page.path).as_posix()
+        if self.index_page:
+            nav[self.index_page.title] = pathlib.Path(self.index_page.path).as_posix()
         for path, item in self.items():
             if path is None:  # this check is just to make mypy happy
                 continue
