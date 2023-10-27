@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from mknodes.basenodes import mknode
-from mknodes.utils import log, reprhelpers
+from mknodes.utils import log
 
 
 logger = log.get_logger(__name__)
@@ -36,14 +36,6 @@ class MkIFrame(mknode.MkNode):
         self.url = url
         self.width = width
         self.height = height
-
-    def __repr__(self):
-        return reprhelpers.get_repr(
-            self,
-            url=self.url,
-            width=self.width,
-            height=self.height,
-        )
 
     @classmethod
     def create_example_page(cls, page):

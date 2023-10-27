@@ -5,7 +5,7 @@ import itertools
 from typing import Any, Literal
 
 from mknodes.basenodes import mkdiagram
-from mknodes.utils import classhelpers, connector, helpers, reprhelpers
+from mknodes.utils import classhelpers, connector, helpers
 
 
 DiagramModeStr = Literal["baseclasses", "subclasses", "mro"]
@@ -88,14 +88,6 @@ class MkClassDiagram(mkdiagram.MkDiagram):
         self.mode = mode
         self._max_depth = max_depth
         super().__init__(graph_type="flow", direction=direction, **kwargs)
-
-    def __repr__(self):
-        return reprhelpers.get_repr(
-            self,
-            klass=self.klass,
-            mode=self.mode,
-            direction=self.direction,
-        )
 
     @classmethod
     def create_example_page(cls, page):

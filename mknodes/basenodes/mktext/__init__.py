@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, Self
 
 from mknodes.basenodes import mknode
-from mknodes.utils import helpers, log, pathhelpers, reprhelpers
+from mknodes.utils import helpers, log, pathhelpers
 
 
 logger = log.get_logger(__name__)
@@ -37,14 +37,6 @@ class MkText(mknode.MkNode):
         super().__init__(**kwargs)
         self._text = str(text or "")
         self.is_jinja_expression = is_jinja_expression
-
-    def __repr__(self):
-        return reprhelpers.get_repr(
-            self,
-            text=self.text,
-            is_jinja_expression=self.is_jinja_expression,
-            _filter_false=True,
-        )
 
     def __getitem__(self, section_name: str) -> Self | None:
         markdown = self._to_markdown()

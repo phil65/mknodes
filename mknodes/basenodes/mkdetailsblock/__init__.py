@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, get_args
 
 from mknodes.basenodes import mkblock
 from mknodes.data import datatypes
-from mknodes.utils import log, reprhelpers, resources
+from mknodes.utils import log, resources
 
 
 if TYPE_CHECKING:
@@ -45,20 +45,6 @@ class MkDetailsBlock(mkblock.MkBlock):
             argument=title or "",
             attributes=dict(type=typ, open=expanded),
             **kwargs,
-        )
-
-    def __repr__(self):
-        if len(self.items) == 1:
-            content = reprhelpers.to_str_if_textnode(self.items[0])
-        else:
-            content = [reprhelpers.to_str_if_textnode(i) for i in self.items]
-        return reprhelpers.get_repr(
-            self,
-            content=content,
-            typ=self.typ,
-            title=self.title,
-            expanded=self.expanded,
-            _filter_empty=True,
         )
 
     @property

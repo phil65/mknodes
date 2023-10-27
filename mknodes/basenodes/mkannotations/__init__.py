@@ -35,9 +35,6 @@ class MkAnnotation(mkcontainer.MkContainer):
         self.num = num
         super().__init__(content=content, **kwargs)
 
-    def __repr__(self):
-        return reprhelpers.get_repr(self, num=self.num, content=self.items)
-
     def _to_markdown(self) -> str:
         item_str = "\n\n".join(i.to_markdown() for i in self.items)
         lines = item_str.split("\n")

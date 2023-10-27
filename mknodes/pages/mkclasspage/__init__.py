@@ -7,7 +7,7 @@ from typing import Any
 
 from mknodes.info import grifferegistry
 from mknodes.pages import mktemplatepage
-from mknodes.utils import classhelpers, log, reprhelpers
+from mknodes.utils import classhelpers, log
 
 
 logger = log.get_logger(__name__)
@@ -57,9 +57,6 @@ class MkClassPage(mktemplatepage.MkTemplatePage):
                 return tuple(self.klass.__module__.split("."))
             case _:
                 return classhelpers.to_module_parts(self.module_path)
-
-    def __repr__(self):
-        return reprhelpers.get_repr(self, klass=self.klass, path=self.path)
 
     @property
     def extra_variables(self) -> dict[str, Any]:

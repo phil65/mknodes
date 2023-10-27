@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from mknodes.basenodes import mkcontainer
-from mknodes.utils import log, reprhelpers
+from mknodes.utils import log
 
 
 logger = log.get_logger(__name__)
@@ -37,14 +37,6 @@ class MkJinjaTemplate(mkcontainer.MkContainer):
         super().__init__(**kwargs)
         self.template = template
         self.variables = variables or {}
-
-    def __repr__(self):
-        return reprhelpers.get_repr(
-            self,
-            template=self.template,
-            variables=self.variables,
-            _filter_empty=True,
-        )
 
     @property
     def items(self):
