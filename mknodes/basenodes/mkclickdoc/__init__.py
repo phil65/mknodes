@@ -57,15 +57,6 @@ class MkClickDoc(mktemplate.MkTemplate):
         instance = getattr(mod, command)
         return clihelpers.get_cli_info(instance, command=prog_name)
 
-    @classmethod
-    def create_example_page(cls, page):
-        import mknodes as mk
-
-        node = MkClickDoc(target="mkdocs_mknodes.cli:cli")
-        page += mk.MkReprRawRendered(node)
-        node = MkClickDoc(target="mkdocs_mknodes.cli:cli", prog_name="build")
-        page += mk.MkReprRawRendered(node)
-
 
 if __name__ == "__main__":
     docstrings = MkClickDoc.with_context("mkdocs_mknodes.cli:cli", show_subcommands=True)

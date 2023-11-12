@@ -94,7 +94,7 @@ def create_section_for_nodes(
 ) -> mk.MkTable:
     table = mk.MkTable(columns=["Node", "Docstrings", "Markdown extensions"])
     for kls in klasses:
-        if "create_example_page" in kls.__dict__:
+        if kls.nodefile:
             page = nav.add_page(kls.__name__, icon=kls.ICON)
             create_class_page(kls, page)
             link = mk.MkLink(page, kls.__name__, icon=kls.ICON)
@@ -104,15 +104,19 @@ def create_section_for_nodes(
 
 
 def create_class_page(kls: type[mk.MkNode], page: mk.MkPage):
-    page += mk.MkCode.for_object(kls.create_example_page, extract_body=True)
+    # page += mk.MkCode.for_object(kls.create_example_page, extract_body=True)
     page += "## Examples"
+    examples = kls.nodefile.get_examples(page)
+    for k, v in examples.items():
+        page += mk.MkHeader(k)
+        page += mk.MkTabbed(v)
     if kls.STATUS:
         page.metadata.status = kls.STATUS
     elif kls.JS_FILES:
         page.metadata.status = "js"
     elif kls.CSS:
         page.metadata.status = "css"
-    kls.create_example_page(page)
+    # kls.create_example_page(page)
     page.created_by = create_class_page
 
 
