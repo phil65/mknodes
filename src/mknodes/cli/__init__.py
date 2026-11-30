@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from enum import StrEnum
 import logging
 import sys
 from pathlib import Path
@@ -27,6 +28,7 @@ cli = t.Typer(
 
 SCRIPT_HELP = "Path to build script (format: `path.to.module:function`)."
 OUTPUT_HELP = "Output directory for generated markdown files."
+FORMAT_HELP = "Output format ('markdown' or 'github-wiki')."
 REPO_HELP = "Repository URL or local path for context."
 RENDER_JINJA_HELP = "Render Jinja templates in pages."
 VERBOSE_HELP = "Enable verbose output (DEBUG level)."
@@ -41,6 +43,7 @@ WORKERS_HELP = "Number of parallel workers for page processing. Set PYTHON_GIL=0
 
 SCRIPT_CMDS = "-s", "--script"
 OUTPUT_CMDS = "-o", "--output"
+FORMAT_CMDS = "-f", "--format"
 REPO_CMDS = "-r", "--repo-url"
 VERBOSE_CMDS = "-v", "--verbose"
 QUIET_CMDS = "-q", "--quiet"
@@ -60,10 +63,20 @@ def quiet_callback(ctx: t.Context, _param: t.CallbackParam, value: bool) -> None
         logging.getLogger("mknodes").setLevel(logging.ERROR)
 
 
+class ExportFormat(StrEnum):
+    """Supported export formats for `mknodes build`."""
+
+    MARKDOWN = "markdown"
+    GITHUB_WIKI = "github-wiki"
+
+
 @cli.command()
 def build(
     script: str = t.Option(..., *SCRIPT_CMDS, help=SCRIPT_HELP),
     output: Path = t.Option(Path("docs"), *OUTPUT_CMDS, help=OUTPUT_HELP),  # noqa: B008
+    export_format: ExportFormat = t.Option(  # noqa: B008
+        ExportFormat.MARKDOWN, *FORMAT_CMDS, help=FORMAT_HELP
+    ),
     repo_url: str | None = t.Option(None, *REPO_CMDS, help=REPO_HELP, show_default=False),
     render_jinja: bool = t.Option(True, "--render-jinja/--no-render-jinja", help=RENDER_JINJA_HELP),
     workers: int | None = t.Option(None, *WORKERS_CMDS, help=WORKERS_HELP),
@@ -79,20 +92,22 @@ def build(
 
     Example:
         mknodes build -s mypackage.docs:build -o ./docs
+        mknodes build -s mypackage.docs:build -o ./repo.wiki --format github-wiki
     """
     logfire.configure(send_to_logfire="if-token-present")
-    asyncio.run(_build_async(script, output, repo_url, render_jinja, workers))
+    asyncio.run(_build_async(script, output, export_format, repo_url, render_jinja, workers))
 
 
 async def _build_async(
     script: str,
     output: Path,
+    export_format: ExportFormat,
     repo_url: str | None,
     render_jinja: bool,
     max_workers: int | None,
 ) -> None:
     """Async implementation of build command."""
-    from mknodes.build import DocBuilder, MarkdownExporter
+    from mknodes.build import DocBuilder, GitHubWikiExporter, MarkdownExporter
 
     logger.info("Loading build script: %s", script)
     build_fn = classhelpers.to_callable(script)
@@ -126,8 +141,10 @@ async def _build_async(
     builder = DocBuilder(render_jinja=render_jinja, max_workers=max_workers)
     build_output = await builder.build(root)
 
-    logger.info("Exporting to %s...", output)
-    exporter = MarkdownExporter()
+    logger.info("Exporting to %s (format: %s)...", output, export_format.value)
+    exporter = (
+        GitHubWikiExporter() if export_format is ExportFormat.GITHUB_WIKI else MarkdownExporter()
+    )
     await exporter.export(build_output, output)
 
     logger.info(
