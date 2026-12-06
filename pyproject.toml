@@ -48,7 +48,7 @@ dependencies = [
   # HTTP / Remote
   "fsspec",
   "git-changelog>=2.6.1",
-  "githarbor",
+  "githarbor-rs>=0.1.0",
   # Git(Hub)
   "gitpython",
   "griffelib",

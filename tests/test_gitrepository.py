@@ -60,6 +60,34 @@ def test_repository_without_origin_remote(tmp_path, monkeypatch):
     gitrepo = gitrepository.GitRepository(path)
     assert gitrepo.repo_name == "other"
     assert gitrepo.repo_url == "https://github.com/phil65/other/"
+    assert gitrepo.code_repository == "GitHub"
+    assert gitrepo.edit_uri == "edit/main/"
+
+
+@pytest.mark.parametrize(
+    ("remote_url", "expected_hoster", "expected_edit_uri"),
+    [
+        ("https://github.com/phil65/mknodes.git", "GitHub", "edit/main/"),
+        ("https://gitlab.com/group/sub/proj.git", "GitLab", "-/edit/main/"),
+        ("https://codeberg.org/phil65/mknodes.git", "Gitea", "_edit/main/"),
+    ],
+)
+def test_remote_forge_detection(
+    tmp_path,
+    monkeypatch,
+    remote_url: str,
+    expected_hoster: str,
+    expected_edit_uri: str,
+):
+    import git
+
+    for var in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(var)
+    repo = git.Repo.init(tmp_path, initial_branch="main")
+    repo.create_remote("origin", remote_url)
+    gitrepo = gitrepository.GitRepository(tmp_path)
+    assert gitrepo.code_repository == expected_hoster
+    assert gitrepo.edit_uri == expected_edit_uri
 
 
 if __name__ == "__main__":

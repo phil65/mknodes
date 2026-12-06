@@ -1,9 +1,10 @@
+import asyncio
 import dataclasses
 import pathlib
 from typing import TYPE_CHECKING, Any
 
 import epregistry
-import githarbor
+import githarbor_rs
 import jinjarope
 
 import mknodes as mk
@@ -251,7 +252,7 @@ class GitHubContext(Context):
     """The default branch of the repository."""
     repo_name: str = ""
     """The repository name."""
-    workflows: list[githarbor.Workflow] = dataclasses.field(default_factory=list)
+    workflows: list[githarbor_rs.Workflow] = dataclasses.field(default_factory=list)
     """A list of configured workflows."""
     avatar_url: str | None = None
     """The url of the GitHub avatar."""
@@ -280,8 +281,8 @@ class GitHubContext(Context):
         return f"GitHubContext({self.repo_name!r})"
 
     @classmethod
-    def from_url(cls, url: str) -> GitHubContext:
-        """Create GitHubContext from a GitHubRepository instance.
+    async def from_url_async(cls, url: str) -> GitHubContext:
+        """Create GitHubContext asynchronously from a repository URL.
 
         Args:
             url: URL to the repository.
@@ -289,26 +290,42 @@ class GitHubContext(Context):
         Returns:
             GitHubContext: Populated context instance.
         """
-        repo = githarbor.create_repository(url)
-        workflows = repo.list_workflows()
-        user = repo.get_repo_user()
+        repo = githarbor_rs.open(url)
+        info, workflows, user_data = await asyncio.gather(
+            repo.get_info(),
+            repo.list_workflows(),
+            repo.request_json("GET", f"/users/{repo.owner}"),
+        )
+        user: dict[str, Any] = user_data if isinstance(user_data, dict) else {}
 
         return cls(
-            default_branch=repo.default_branch,
+            default_branch=info.default_branch or "",
             repo_name=f"{repo.owner}/{repo.name}",
             workflows=workflows,
-            avatar_url=user.avatar_url,
-            bio=user.bio,
-            blog=user.blog,
-            company=user.company,
-            email=user.email,
-            followers=user.followers,
-            gravatar_id=user.gravatar_id,
-            hireable=user.hireable,
-            location=user.location,
-            name=user.name,
-            twitter_username=user.twitter_username,
+            avatar_url=user.get("avatar_url"),
+            bio=user.get("bio"),
+            blog=user.get("blog"),
+            company=user.get("company"),
+            email=user.get("email"),
+            followers=user.get("followers"),
+            gravatar_id=user.get("gravatar_id"),
+            hireable=user.get("hireable"),
+            location=user.get("location"),
+            name=user.get("name"),
+            twitter_username=user.get("twitter_username"),
         )
+
+    @classmethod
+    def from_url(cls, url: str) -> GitHubContext:
+        """Create GitHubContext from a repository URL.
+
+        Args:
+            url: URL to the repository.
+
+        Returns:
+            GitHubContext: Populated context instance.
+        """
+        return asyncio.run(cls.from_url_async(url))
 
 
 @dataclasses.dataclass

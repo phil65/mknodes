@@ -4,6 +4,7 @@ import pathlib
 from typing import TYPE_CHECKING, Any, Self
 
 import git
+import githarbor_rs
 from jinjarope import iterfilters
 
 from mknodes.info import contexts
@@ -17,6 +18,18 @@ if TYPE_CHECKING:
 
 logger = log.get_logger(__name__)
 
+_FORGE_DISPLAY_NAMES = {
+    "github": "GitHub",
+    "gitlab": "GitLab",
+    "gitea": "Gitea",
+}
+
+_EDIT_URI_PREFIXES = {
+    "github": "edit",
+    "gitlab": "-/edit",
+    "gitea": "_edit",
+}
+
 
 class CommitList(list[git.Commit]):
     def __repr__(self) -> str:
@@ -27,16 +40,13 @@ class GitRepository(git.Repo):
     """Aggregates information about a git repo."""
 
     def __init__(self, path: str | os.PathLike[str] | None = None, **kwargs: Any) -> None:
-        import githarbor
-        from githarbor.core.proxy import Repository
-
         super().__init__(path or ".", **kwargs)
         # to keep a reference to a TempDirectory instance
         self.temp_directory: tempfile.TemporaryDirectory[str] | None = None
-        self.remote_repo = Repository(githarbor.BaseRepository())
+        self.remote_repo: githarbor_rs.Repository | None = None
         if url := self.remote_url:
             with contextlib.suppress(Exception):
-                self.remote_repo = githarbor.create_repository(url)
+                self.remote_repo = githarbor_rs.open(url)
 
     def __len__(self) -> int:
         return len(list(self.iter_commits("HEAD")))
@@ -173,12 +183,17 @@ class GitRepository(git.Repo):
     @functools.cached_property
     def code_repository(self) -> str:
         """Get the remote code repository name (like "GitHub")."""
-        return self.remote_repo.repository_type
+        if self.remote_repo is None:
+            return ""
+        return _FORGE_DISPLAY_NAMES.get(self.remote_repo.forge, self.remote_repo.forge)
 
     @property
     def edit_uri(self) -> str | None:
         """The URL part needed to get to the edit page of the code hoster."""
-        return self.remote_repo.edit_base_uri
+        if self.remote_repo is None:
+            return None
+        prefix = _EDIT_URI_PREFIXES.get(self.remote_repo.forge)
+        return f"{prefix}/{self.main_branch}/" if prefix else None
 
     @functools.cached_property
     def context(self) -> contexts.GitContext:
