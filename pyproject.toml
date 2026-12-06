@@ -42,7 +42,6 @@ dependencies = [
   "anyenv[httpx2]>=2.1.0",
   "anyio>=4.0",
   "clinspector>=1.0.4",
-  "coloraide",
   "epregistry",
   "fieldz",
   # HTTP / Remote
