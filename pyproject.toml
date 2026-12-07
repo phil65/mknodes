@@ -2,7 +2,7 @@
 
 [project]
 name = "mknodes"
-version = "5.1.1"
+version = "6.0.0"
 description = "Build Markdown documentation in Python from composable, project-aware nodes."
 readme = "README.md"
 requires-python = ">=3.14"
