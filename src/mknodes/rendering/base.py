@@ -265,8 +265,10 @@ def literal(text: str) -> str:
     start, end = env.block_start_string, env.block_end_string
     # `+` keeps the whitespace around the tags (lstrip_blocks / trim_blocks).
     raw, endraw = f"{start}+ raw {end}", f"{start}+ endraw +{end}"
-    # An `endraw` tag inside the text would end the block: emit it as a string expression.
-    pattern = re.compile(rf"{re.escape(start)}[-+]?\s*endraw\s*[-+]?{re.escape(end)}")
+    # An `endraw` tag inside the text would end the block: emit it (and any following
+    # newlines, which minijinja's trim_blocks would drop after the reopened `raw`) as a
+    # string expression.
+    pattern = re.compile(rf"{re.escape(start)}[-+]?\s*endraw\s*[-+]?{re.escape(end)}\n*")
     var_start, var_end = env.variable_start_string, env.variable_end_string
     text = pattern.sub(lambda m: f"{endraw}{var_start} {m.group()!r} {var_end}{raw}", text)
     # Leading newlines stay outside: minijinja's trim_blocks drops one after the raw tag.

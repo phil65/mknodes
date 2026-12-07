@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from jinja2 import filters
+from jinjarope import compat
 
 from mknodes import rendering
 from mknodes.basenodes import mkcontainer
@@ -45,7 +45,7 @@ class MkAnnotation(mkcontainer.MkContainer):
 
         item_str = "\n\n".join(child_markdowns)
         prefix = f"{self.num}."
-        md = f"{prefix:<4}{filters.do_indent(item_str)}\n"
+        md = f"{prefix:<4}{compat.do_indent(item_str)}\n"
 
         # Aggregate resources
         aggregated = self._build_node_resources()

@@ -181,8 +181,6 @@ class GeneratorSettings:
             loader=jinjarope.loaders.from_json(self.jinja_loaders),
             engine=self.jinja_engine,
         )
-        if self.jinja_extensions:
-            cfg.extensions = list(self.jinja_extensions)
         docs_loader = jinjarope.FileSystemLoader(str(self.resolved_docs_dir))
         loader = cfg.loader
         cfg.loader = jinjarope.ChoiceLoader([loader, docs_loader]) if loader else docs_loader

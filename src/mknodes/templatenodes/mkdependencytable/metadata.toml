@@ -13,7 +13,7 @@ jinja = """
 [examples.explicit_package]
 title = "Explicit package"
 jinja = """
-{{ "jinja2" | MkDependencyTable }}
+{{ "jinjarope" | MkDependencyTable }}
 """
 
 [examples.badge_style]

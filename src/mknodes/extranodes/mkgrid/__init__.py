@@ -1,6 +1,6 @@
 from typing import Any, TYPE_CHECKING
 
-from jinja2 import filters
+from jinjarope import compat
 
 from mknodes.basenodes import mkcontainer
 from mknodes.utils import log, xmlhelpers as xml
@@ -36,7 +36,7 @@ class MkGrid(mkcontainer.MkContainer):
         items = self.get_items()
         if not items:
             return root
-        result = [f"-   {filters.do_indent(item.to_markdown())}" for item in items]
+        result = [f"-   {compat.do_indent(item.to_markdown())}" for item in items]
         content = "\n".join(result)
         root.text = "\n\n" + content + "\n"
         return root

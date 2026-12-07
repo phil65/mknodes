@@ -156,13 +156,13 @@ def test_docstring_references_are_checked(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_origin_is_reported(tmp_path):
-    import jinja2
+    import jinjarope
 
     (tmp_path / "tpl.jinja").write_text("intro\n\n[Nav][mknodes.MkNav] and [Nav][mknodes.MkNav]\n")
     page = mk.MkPage("page")
     node = mk.MkTemplate("tpl.jinja")
     page += node
-    node.env.loader = jinja2.FileSystemLoader(str(tmp_path))
+    node.env.loader = jinjarope.FileSystemLoader(str(tmp_path))
     origin, desc = refcheck.find_origin(page, "Nav", "mknodes.MkNav", occurrence=1)
     assert origin is not None
     assert origin.endswith("tpl.jinja:3")

@@ -9,7 +9,7 @@ group = "documentation"
 [examples.regular]
 title = "Regular"
 jinja = """
-{{ "jinja2" | MkPipDepTree }}
+{{ "jinjarope" | MkPipDepTree }}
 """
 
 # [examples.direction]

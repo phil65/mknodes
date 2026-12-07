@@ -4,7 +4,7 @@ import tomllib
 import os
 from typing import TYPE_CHECKING, Any
 
-from jinja2 import filters
+from jinjarope import compat
 
 from mknodes import rendering
 from mknodes.basenodes import mkcard, mkcontainer
@@ -71,7 +71,7 @@ class MkShowcase(mkcontainer.MkContainer):
         # Build markdown with grid formatting
         text = ""
         content_iter = iter(zip(items, child_contents))
-        for batch in filters.do_batch(items, self.column_count):
+        for batch in compat.do_batch(items, self.column_count):
             text += '<div class="row">'
             for _ in batch:
                 _item, child_content = next(content_iter)

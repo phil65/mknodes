@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from typing import Any, TYPE_CHECKING
-from jinja2 import filters
+from jinjarope import compat
 from mknodes.basenodes import mkcontainer
 from mknodes.utils import log, reprhelpers, resources
 
@@ -36,7 +36,7 @@ class MkDefinition(mkcontainer.MkContainer):
     def get_content(self) -> resources.NodeContent:
         """Single-pass: get content with definition formatting and resources."""
         content = super().get_content()
-        md = f"{self.title}\n:   {filters.do_indent(content.markdown)}\n"
+        md = f"{self.title}\n:   {compat.do_indent(content.markdown)}\n"
         return resources.NodeContent(markdown=md, resources=content.resources)
 
     def to_md_unprocessed(self) -> str:
@@ -82,7 +82,7 @@ class MkDefinitionList(mkcontainer.MkContainer):
                 raise TypeError(data)
 
     def to_md_unprocessed(self) -> str:
-        items = [f"{k}\n:   {filters.do_indent(str(v))}\n" for k, v in self.data.items()]
+        items = [f"{k}\n:   {compat.do_indent(str(v))}\n" for k, v in self.data.items()]
         return "".join(items)
 
 

@@ -5,7 +5,6 @@ import importlib
 import sys
 import textwrap
 
-import jinja2
 import jinjarope
 import pytest
 
@@ -102,9 +101,9 @@ def test_dataclass_info_is_literal():
 @pytest.mark.parametrize(
     "env",
     [
-        jinja2.Environment(),
-        jinja2.Environment(trim_blocks=True, lstrip_blocks=True),
-        jinja2.Environment(block_start_string="<%", block_end_string="%>"),
+        jinjarope.Environment(),
+        jinjarope.Environment(trim_blocks=True, lstrip_blocks=True),
+        jinjarope.Environment(block_start_string="<%", block_end_string="%>"),
     ],
 )
 @pytest.mark.parametrize(
@@ -116,19 +115,16 @@ def test_dataclass_info_is_literal():
         "plain text\n",
     ],
 )
-def test_literal_round_trip(env: jinja2.Environment, text: str):
+def test_literal_round_trip(env: jinjarope.Environment, text: str):
     with rendering.jinja_pass(env):
         wrapped = rendering.literal(text)
     source = f"before\n\n{wrapped}\n\nafter"
     assert env.from_string(source).render() == f"before\n\n{text}\n\nafter"
 
 
-@pytest.mark.parametrize("engine", ["jinja2", "minijinja"])
 @pytest.mark.parametrize("text", ["\n{{ x }}\n", "\n\n  {% if a %}\n", "{{ x }}\n\n"])
-def test_literal_round_trip_engines(engine: str, text: str):
-    if engine == "minijinja":
-        pytest.importorskip("minijinja")
-    env = jinjarope.create_environment(engine)
+def test_literal_round_trip_engines(text: str):
+    env = jinjarope.Environment()
     with rendering.jinja_pass(env):
         wrapped = rendering.literal(text)
     assert env.render_string(f"before\n{wrapped}after") == f"before\n{text}after"

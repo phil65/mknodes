@@ -1,6 +1,6 @@
 from typing import Any, TYPE_CHECKING
 
-from jinja2 import filters
+from jinjarope import compat
 
 from mknodes.basenodes import mkcontainer
 from mknodes.utils import log, resources
@@ -38,7 +38,7 @@ class MkTask(mkcontainer.MkContainer):
         """Single-pass: get content with task formatting and resources."""
         content = super().get_content()
         val = "x" if self.value else " "
-        md = f"- [{val}] {filters.do_indent(content.markdown)}\n"
+        md = f"- [{val}] {compat.do_indent(content.markdown)}\n"
         return resources.NodeContent(markdown=md, resources=content.resources)
 
     def to_md_unprocessed(self) -> str:

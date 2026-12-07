@@ -284,8 +284,8 @@ def test_installed_distribution_top_level():
     # mknodes itself: no pyproject given -> installed metadata (editable: files scan)
     packages = projectlayout._from_installed("mknodes")
     assert [p.name for p in packages] in ([], ["mknodes"])
-    jinja = projectlayout._from_installed("jinja2")
-    assert [p.name for p in jinja] == ["jinja2"]
+    mj = projectlayout._from_installed("minijinja")
+    assert [p.name for p in mj] == ["minijinja"]
 
 
 @pytest.mark.parametrize(

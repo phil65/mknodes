@@ -7,8 +7,6 @@ import os
 import pathlib
 from typing import TYPE_CHECKING, Any
 
-import jinja2
-from jinja2 import compiler
 import jinjarope
 from jinjarope import inspectfilters
 import jinjarope.engine
@@ -20,7 +18,7 @@ from mknodes.utils import buildtime, diagnostics, log, pathhelpers
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from jinja2.runtime import Context
+    from jinjarope.environment import StateContext
 
     import mknodes as mk
     from mknodes.utils.resources import Resources
@@ -69,36 +67,8 @@ class RenderResult:
         return (node.get_content()).resources
 
 
-class NodeCodeGenerator(compiler.CodeGenerator):
-    """Code generator rendering nodes written with `{{ node }}` via the environment.
-
-    `{{ x }}` normally compiles to `str(x)`. For nodes this generates
-    `str(x if not isinstance(x, MkNode) else environment._render_output(x))`, which
-    renders the node in the active flavour and remembers its resources for the render.
-    """
-
-    def _output_child_pre(self, node: Any, frame: Any, finalize: Any) -> None:
-        super()._output_child_pre(node, frame, finalize)
-        self.write("(_mk_v if not isinstance((_mk_v := ")
-
-    def _output_child_post(self, node: Any, frame: Any, finalize: Any) -> None:
-        self.write("), environment.node_type) else environment._render_output(_mk_v))")
-        super()._output_child_post(node, frame, finalize)
-
-
 class NodeEnvironmentBase:
-    """Jinja environment of a node, independent of the template engine backend.
-
-    - Sets the parent for the filters
-    - Puts node context in jinja namespace
-    - collects the nodes created by a render (per render call, see `render_nodes`)
-    - renders nodes written with `{{ node }}` in the active flavour (sync: templates
-      only read resolved inputs, see `mknodes.inputs`)
-
-    Mixed into an environment class of jinjarope (`jinjarope.engine.TemplateEngine`):
-    `NodeEnvironment` (Jinja2) or `MiniJinjaNodeEnvironment` (minijinja). Use
-    `create_node_environment()` to get the one of the configured engine.
-    """
+    """Jinja environment of a node, powered by jinjarope / minijinja."""
 
     node: mk.MkNode
     node_type: type[mk.MkNode]
@@ -128,7 +98,7 @@ class NodeEnvironmentBase:
         for kls_name in mk.__all__:
 
             def wrapped(
-                ctx: Context,
+                ctx: StateContext,
                 *args: Any,
                 kls_name: str = kls_name,
                 **kwargs: Any,
@@ -178,7 +148,7 @@ class NodeEnvironmentBase:
                 else:
                     return node
 
-            self._node_filters[kls_name] = jinja2.pass_context(wrapped)
+            self._node_filters[kls_name] = jinjarope.pass_context(wrapped)
         self.setup_environment()
 
     def setup_environment(self) -> None:
@@ -253,7 +223,7 @@ class NodeEnvironmentBase:
         """`string` filter: nodes get rendered like `{{ node }}`."""
         if isinstance(value, self.node_type):
             return self._render_output(value)
-        return jinja2.filters.soft_str(value)
+        return value if isinstance(value, str) else str(value)
 
     def render_nodes(
         self,
@@ -346,9 +316,7 @@ class NodeEnvironmentBase:
 
 
 class NodeEnvironment(NodeEnvironmentBase, jinjarope.Environment):
-    """Node environment rendering with Jinja2 (the default engine)."""
-
-    code_generator_class = NodeCodeGenerator
+    """Node environment rendering with minijinja (via jinjarope)."""
 
     def __init__(self, node: mk.MkNode, **kwargs: Any) -> None:
         """Constructor.
@@ -357,8 +325,13 @@ class NodeEnvironment(NodeEnvironmentBase, jinjarope.Environment):
             node: Node this environment belongs to.
             kwargs: Optional keyword arguments passed to `jinjarope.Environment`
         """
-        jinjarope.Environment.__init__(self, **kwargs)
+        jinjarope.Environment.__init__(self, finalize=self._finalize_output, **kwargs)
         self._init_node(node)
+
+    def _finalize_output(self, value: Any) -> Any:
+        if isinstance(value, self.node_type):
+            return self._render_output(value)
+        return value
 
 
 ENGINE_ENV_VAR = "MKNODES_JINJA_ENGINE"
@@ -366,25 +339,16 @@ ENGINE_ENV_VAR = "MKNODES_JINJA_ENGINE"
 
 
 def get_engine_name(node: mk.MkNode | None = None) -> str:
-    """Return the template engine for a node: context config, env variable, Jinja2."""
+    """Return the template engine for a node: context config, env variable, default."""
     configured = node.ctx.env_config.engine if node is not None else None
     return configured or os.environ.get(ENGINE_ENV_VAR) or jinjarope.engine.DEFAULT_ENGINE
 
 
 def create_node_environment(node: mk.MkNode) -> NodeEnvironmentBase:
-    """Create the environment of a node for the configured template engine.
-
-    The engine comes from the node's context (`env_config.engine`, set by the site
-    generator from the `jinja_engine` setting), else from the `MKNODES_JINJA_ENGINE`
-    environment variable, else Jinja2.
-    """
+    """Create the environment of a node for the configured template engine."""
     match name := get_engine_name(node):
-        case "jinja2":
-            return NodeEnvironment(node)
         case "minijinja":
-            from mknodes.jinja.minijinjaenv import MiniJinjaNodeEnvironment
-
-            return MiniJinjaNodeEnvironment(node)
+            return NodeEnvironment(node)
         case _:
             msg = f"Unknown template engine {name!r} (one of {', '.join(jinjarope.engine.ENGINES)})"
             raise ValueError(msg)

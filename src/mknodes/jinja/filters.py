@@ -1,12 +1,13 @@
+import html as html_lib
 from typing import TYPE_CHECKING, Any
 
-import jinja2
+import jinjarope
 from jinjarope import htmlfilters
-from markupsafe import Markup
+import minijinja
 
 
 if TYPE_CHECKING:
-    from jinja2 import runtime
+    from jinjarope.environment import StateContext
 
     import mknodes as mk
     from mknodes.info.linkprovider import LinkableType
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     from mknodes.utils.resources import JSFile, JSText
 
 
-@jinja2.pass_environment
+@jinjarope.pass_environment
 def get_link(env: NodeEnvironmentBase, target: LinkableType, title: str | None = None) -> str:
     """Return a markdown link for given target.
 
@@ -32,7 +33,7 @@ def get_link(env: NodeEnvironmentBase, target: LinkableType, title: str | None =
     return env.node.ctx.links.get_link(target, title, from_page=page)
 
 
-@jinja2.pass_environment
+@jinjarope.pass_environment
 def get_url(env: NodeEnvironmentBase, target: LinkableType) -> str:
     """Return a markdown link for given target.
 
@@ -78,8 +79,8 @@ def add_annotation(node: mk.MkNode, num: int, annotation: str) -> mk.MkNode:
     return node
 
 
-@jinja2.pass_context
-def url(context: runtime.Context, value: str) -> str:
+@jinjarope.pass_context
+def url(context: StateContext, value: str) -> str:
     """A Template filter to normalize URLs.
 
     Args:
@@ -90,25 +91,25 @@ def url(context: runtime.Context, value: str) -> str:
     return htmlfilters.normalize_url(str(value), url=url, base=context["base_url"])
 
 
-@jinja2.pass_context
-def script_tag(context: runtime.Context, extra_script: str | JSFile | JSText | Any) -> Markup:
+@jinjarope.pass_context
+def script_tag(context: StateContext, extra_script: str | JSFile | JSText | Any) -> Any:
     """Converts an extra script config value / JSResource to an HTML <script> tag line.
 
     Args:
         context: The environment context
         extra_script: The object to convert to a <script> tag
     """
-    html = '<script src="{0}"'
+    src = html_lib.escape(url(context, str(extra_script)), quote=True)
+    html = f'<script src="{src}"'
     if not isinstance(extra_script, str):
-        # bw compat for now, should all be type at some point.
-        if hasattr(extra_script, "typ") and extra_script.typ:  # pyright: ignore[reportAttributeAccessIssue]
-            html += ' type="{1.type}"'  # type or typ?
-        if hasattr(extra_script, "type") and extra_script.type:  # pyright: ignore[reportAttributeAccessIssue]
-            html += ' type="{1.type}"'  # type or typ?
+        if script_type := (
+            getattr(extra_script, "typ", None) or getattr(extra_script, "type", None)
+        ):
+            typ = html_lib.escape(str(script_type), quote=True)
+            html += f' type="{typ}"'
         if extra_script.defer:
             html += " defer"
         if extra_script.async_:
             html += " async"
     html += "></script>"
-    string = url(context, str(extra_script))
-    return Markup(html).format(string, extra_script)
+    return minijinja.safe(html)
