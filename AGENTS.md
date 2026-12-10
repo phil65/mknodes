@@ -106,7 +106,9 @@ dependencies and must not be imported by library code (`MkPluginFlow` was remove
     `watch.py` (polling watcher, regenerates in a subprocess via `python -m mknodes generate`).
 - `cli/`: Typer app `mknodes` (`app.py`, rich logging via `richstate.py`); `site.py`: `build`,
   `serve`, `generate` (`--engine zensical|mkdocs|mdbook|sphinx|docsify|markdown`, `--flavor`); `render.py`: `render`,
-  `render-folder`. Entry point `cli:main` (configures logfire).
+  `render-folder`. Entry point `cli:main` (configures logfire if the optional
+  `logfire` extra is installed; `DocBuilder` opens a span per page only when logfire is
+  imported, so library use never imports it).
 - `rendering/`: Markdown flavours. A `Renderer` (`base.py`) per flavour holds rules
   (node type -> `def rule(node, renderer) -> str`, registered with
   `@GithubRenderer.rule(mk.MkAdmonition)`). Lookup walks the node MRO: Python rule, then an
@@ -196,7 +198,7 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
   (PEP 649; banned via ruff TID251): annotations naming `TYPE_CHECKING`-only imports raise
   `NameError` when evaluated, so code that only needs parameter names reads signatures with
   `annotation_format=annotationlib.Format.FORWARDREF`, and decorators that evaluate them
-  (`logfire.instrument`) need runtime imports. In class bodies, an attribute/property named like
+  (e.g. `logfire.instrument`) need runtime imports. In class bodies, an attribute/property named like
   an imported module shadows it in annotations (see `build/output.py`).
 - mypy is the type checker in CI and pre-commit (template deviation: the template uses ty;
   `ty check` still reports ~77 findings, mostly container `get_items` overrides and

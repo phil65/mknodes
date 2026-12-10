@@ -52,7 +52,6 @@ dependencies = [
   "gitpython",
   "griffelib>=2.4",
   "jinjarope[icons]>=2.0.0",
-  "logfire>=6.0",  # older versions lack otel caps; 3.x imports undeclared importlib_metadata
   "markdown>=3.10",
   "minijinja>=3.1.0",
   "natsort",
@@ -98,6 +97,9 @@ mknodes = "mknodes.jinja:setup_env"
 # Flavour-aware `to_html()`: comrak for GitHub / mdBook, markdown-it-py + MyST plugins for MyST.
 html = ["markdown-it-py>=4", "mdit-py-plugins>=0.5", "mkconvert[comrak]>=2.2.0"]
 llm = ["agentpool>=2.10"]
+# Tracing for the CLI (sent with a LOGFIRE_TOKEN). Optional: an installed logfire is imported by
+# pydantic's plugin hook in every process. 6.x: older versions lack otel caps.
+logfire = ["logfire>=6.0"]
 mkdocs = ["mkdocs>=1.6", "mkdocs-material>=9.6"]
 sphinx = ["furo>=2025.7", "myst-parser>=5", "sphinx>=9", "sphinx-design>=0.7"]
 

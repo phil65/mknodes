@@ -1,18 +1,17 @@
 """DocBuilder: renders a node tree into an engine-neutral `BuildOutput`."""
 
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 import contextvars
 import dataclasses
 import pathlib
+import sys
 from typing import TYPE_CHECKING
-
-import logfire
 
 from mknodes import inputs, rendering
 from mknodes.build import fencecheck, pagetemplates
 from mknodes.build.output import BuildOutput, Script, SiteMetadata, nav_from_dict
 from mknodes.mdlib import mdconverter
-from mknodes.pages.mkpage import MkPage  # noqa: TC001  (logfire.instrument reads the signature)
 from mknodes.utils import coroutines, diagnostics, log, resources
 
 
@@ -27,6 +26,19 @@ logger = log.get_logger(__name__)
 
 # Folder (relative to the docs root) for CSS / JS / assets created by nodes.
 ASSETS_DIR = "assets"
+
+
+def _page_span(page: mk.MkPage) -> contextlib.AbstractContextManager[object]:
+    """Return a logfire span for rendering the page, if logfire is in use.
+
+    logfire is optional (`mknodes[logfire]`). Whoever configures it (the `mknodes` CLI,
+    an application) has imported it, so a module that is not imported means no traces,
+    and rendering doesn't pay for importing it.
+    """
+    logfire = sys.modules.get("logfire")
+    if logfire is None:
+        return contextlib.nullcontext()
+    return logfire.span("Rendering page {page.title}", page=page)
 
 
 def _render_page_jinja(page: mk.MkPage, md: str) -> str:
@@ -265,10 +277,9 @@ class DocBuilder:
                 return _Attempt(page, None, render, held, e)
         return _Attempt(page, result, render, held, None)
 
-    @logfire.instrument("Rendering page {page.title}")
-    def _render_page(self, page: MkPage) -> PageResult:
+    def _render_page(self, page: mk.MkPage) -> PageResult:
         path = pathlib.PurePath(page.resolved_file_path).as_posix()
-        with diagnostics.page_context(path):
+        with _page_span(page), diagnostics.page_context(path):
             return self._render_page_content(page, path)
 
     def _render_page_content(self, page: mk.MkPage, path: str) -> PageResult:

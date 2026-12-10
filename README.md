@@ -69,6 +69,9 @@ External inputs (icons, license texts, LLM texts) get pinned in `mknodes.lock`: 
 use `mknodes build --refresh-inputs` to update it and `mknodes build --offline` in CI (no network
 or LLM calls).
 
+Tracing with [Logfire](https://logfire.pydantic.dev) is optional: with `pip install mknodes[logfire]`
+the CLI sends traces (one span per rendered page) when `LOGFIRE_TOKEN` is set.
+
 ## Quickstart
 
 ```py

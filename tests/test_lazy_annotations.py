@@ -6,7 +6,6 @@ import inspect
 import pytest
 
 import mknodes as mk
-from mknodes.build import builder
 from mknodes.build.output import BuildOutput
 from mknodes.utils import reprhelpers
 from mknodes.utils.resources import Resources
@@ -29,10 +28,6 @@ def test_jinja_node_error_message_with_type_checking_only_annotations() -> None:
     node = page.env.rendered_nodes[-1]
     assert isinstance(node, mk.MkText)
     assert "Signature: MkAdmonition(content" in str(node._text)
-
-
-def test_logfire_instrumented_signature_evaluates() -> None:
-    inspect.signature(builder.DocBuilder._render_page)
 
 
 def test_build_output_annotations_not_shadowed_by_property() -> None:
