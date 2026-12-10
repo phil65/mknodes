@@ -20,6 +20,12 @@ class MkTemplateTable(mknode.MkNode):
         self.layout = layout
         super().__init__(**kwargs)
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        # The cells depend on the node's attributes (items, layout, ...): drop them.
+        self.__dict__.pop("_cells", None)
+        self.__dict__.pop("_tree_cells", None)
+        super().__setattr__(name, value)
+
     def iter_items(self) -> Iterator[Any]:
         yield from ()
 

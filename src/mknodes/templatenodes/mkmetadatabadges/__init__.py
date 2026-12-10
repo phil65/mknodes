@@ -86,11 +86,11 @@ class MkMetadataBadges(mkcontainer.MkContainer):
                     (p.name, p.version, p.homepage)
                     for p in packageregistry.get_installed_packages()
                 ]
-            case str():
-                raise ValueError(self.typ)
             case _ if self.typ in datatypes.CLASSIFIERS:
                 labels = ctx.classifier_map.get(self.typ, [])
                 return [(i, self.typ, None) for i in labels]
+            case str():
+                raise ValueError(self.typ)
 
     def get_items(self) -> list[mknode.MkNode]:
         """Return computed badge items."""

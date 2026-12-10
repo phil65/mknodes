@@ -122,7 +122,8 @@ class MkPage(mkcontainer.MkContainer):
         meta = metadata.Metadata()
         for nav in self.parent_navs:
             meta.update(nav.metadata)
-        meta.update(self.metadata)
+        # Unset page fields (None) must not hide the values inherited from the navs.
+        meta.update({k: v for k, v in self.metadata.items() if v is not None})
         return meta
 
     @property

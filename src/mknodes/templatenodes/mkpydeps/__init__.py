@@ -103,7 +103,7 @@ class MkPyDeps(mknode.MkNode):
     @property
     def module(self):
         match self._module:
-            case str() | os.PathLike:
+            case str() | os.PathLike():
                 return self._module
             case types.ModuleType():
                 return inspecthelpers.get_file(self._module)

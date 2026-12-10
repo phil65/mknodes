@@ -234,7 +234,7 @@ class MkNode:
         return 0
 
     def pformat(self, indent: int = 0, max_depth: int | None = None):
-        lines = [i * f"    {child!r}" for i, child in self.iter_nodes(indent, max_depth)]
+        lines = [f"{'    ' * i}{child!r}" for i, child in self.iter_nodes(indent, max_depth)]
         return "\n".join(lines)
 
     def iter_nodes(
@@ -253,7 +253,7 @@ class MkNode:
             return
         yield indent, self
         for child_item in self._children_for_walk():
-            yield from child_item.iter_nodes(indent + 1)
+            yield from child_item.iter_nodes(indent + 1, max_depth)
 
     def _children_for_walk(self) -> list[MkNode]:
         """Children; inside a render pass none if a template read a missing input."""

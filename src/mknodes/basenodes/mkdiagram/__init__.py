@@ -49,7 +49,8 @@ class MkDiagram(mkcode.MkCode):
         self.direction = direction
         # Preserve order. Useful if only names are passed, order is important then.
         self.names = iterfilters.reduce_list(names or [])
-        self.connections = set(connections or [])
+        # Unique, in the given order (a set would make the output depend on the hash seed).
+        self.connections = list(dict.fromkeys(connections or []))
 
     def get_text(self) -> str:
         """MkCode override."""

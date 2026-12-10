@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 HEADER = "---\n{options}---\n"
 
-HEADER_RE = re.compile(r"\A-{3}\n([\S\s]*)^-{3}(\n|$)", re.MULTILINE)
+HEADER_RE = re.compile(r"\A-{3}\n([\S\s]*?)^-{3}(\n|$)", re.MULTILINE)
 
 
 SectionStr = Literal["navigation", "toc", "path", "tags", "footer", "feedback"]
@@ -26,10 +26,10 @@ class Metadata(dict[str, Any]):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         search_dict = {}
-        if "search_boost" in kwargs and kwargs["search_boost"] is not None:
-            search_dict["boost"] = kwargs.pop("search_boost")
-        if "exclude_from_search" in kwargs and kwargs["exclude_from_search"] is not None:
-            search_dict["exclude"] = kwargs.pop("exclude_from_search")
+        if (boost := kwargs.pop("search_boost", None)) is not None:
+            search_dict["boost"] = boost
+        if (exclude := kwargs.pop("exclude_from_search", None)) is not None:
+            search_dict["exclude"] = exclude
         if search_dict:
             kwargs["search"] = search_dict
         super().__init__(*args, **kwargs)
@@ -55,20 +55,29 @@ class Metadata(dict[str, Any]):
     @property
     def search_boost(self) -> float | None:
         """A multiplier to modify search relevance."""
-        return self.get("search_boost")
+        return (self.get("search") or {}).get("boost")
 
     @search_boost.setter
     def search_boost(self, val: float | None) -> None:
-        self["search_boost"] = val
+        self._set_search_option("boost", val)
 
     @property
     def exclude_from_search(self) -> bool | None:
         """Exclude this page from search."""
-        return self.get("exclude_from_search")
+        return (self.get("search") or {}).get("exclude")
 
     @exclude_from_search.setter
     def exclude_from_search(self, val: bool | None) -> None:
-        self["exclude_from_search"] = val
+        self._set_search_option("exclude", val)
+
+    def _set_search_option(self, key: str, val: Any) -> None:
+        """Set an option of the `search` mapping (Material's front matter key)."""
+        search = dict(self.get("search") or {})
+        if val is None:
+            search.pop(key, None)
+        else:
+            search[key] = val
+        self["search"] = search or None
 
     @property
     def revision_date(self) -> bool | None:
@@ -191,10 +200,10 @@ class Metadata(dict[str, Any]):
     @classmethod
     def parse(cls, text: str) -> tuple[Self, str]:
         """Parse given text for metadata and return a (Metadata, Rest-from-text) tuple."""
-        dct = {}
+        dct: dict[str, Any] = {}
         if match := HEADER_RE.match(text):
             content = match[1]
-            dct = yamling.load_yaml(content)
+            dct = yamling.load_yaml(content) or {}
             text = text[match.span()[1] :]
         return cls(**dct), text
 

@@ -64,7 +64,7 @@ class MkBinaryImage(mkimage.MkImage):
     @property
     def files(self) -> dict[str, str | bytes]:
         path = "/".join(self.resolved_parts) + "/" + self.path
-        return {path: self.data} | self._files
+        return {path.lstrip("/"): self.data} | self._files
 
     @classmethod
     def for_icon(cls, icon: str, **kwargs: Any) -> Self:

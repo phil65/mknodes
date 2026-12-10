@@ -58,6 +58,7 @@ class MkShowcase(mkcontainer.MkContainer):
                     parent=self,
                 )
             case mkcard.MkCard():
+                item.parent = self
                 return item
             case _:
                 return super().to_child_node(item)

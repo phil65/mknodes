@@ -6,8 +6,6 @@ import re
 from typing import TYPE_CHECKING, Any
 from urllib import parse
 
-import upath
-
 from mknodes.basenodes import mkcode
 from mknodes.navs import mknav
 from mknodes.pages import mkpage
@@ -27,6 +25,16 @@ SECTION_RE = r"^\* (.*)"
 
 # for ->MkNode parsing
 ARGS_KWARGS_RE = r".*\((.*)\)"  # get brace content
+
+
+def _parse_call_args(text: str) -> tuple[list[Any], dict[str, Any]]:
+    """Return the literal arguments of a call like `MkText("a, b", x=1)` (none: `MkText`)."""
+    call = ast.parse(text, mode="eval").body
+    if not isinstance(call, ast.Call):
+        return [], {}
+    args = [ast.literal_eval(arg) for arg in call.args]
+    kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg}
+    return args, kwargs
 
 
 def str2node(
@@ -50,22 +58,16 @@ def str2node(
 
     path = os.fspath(path)
     logger.debug("Adding file %r", path)
-    node_cls_name = path.removeprefix("->").strip().split("(")[0]
+    node_cls_name = path.removeprefix("->").strip().split("(")[0].strip()
     if path.startswith("->") and node_cls_name in mk.__all__:
         node_cls = getattr(mk, node_cls_name)
-        args = []
-        kwargs = {}
-        if match := re.match(ARGS_KWARGS_RE, path):
-            parts = match[1].split(",")
-            args = [ast.literal_eval(i.strip()) for i in parts if "=" not in i]
-            kwargs_iter = (i.strip().split("=", maxsplit=1) for i in parts if "=" in i)
-            kwargs = {i[0]: ast.literal_eval(i[1]) for i in kwargs_iter}
+        args, node_kwargs = _parse_call_args(path.removeprefix("->").strip())
         msg = "Parsed: Node: %s, args: %s, kwargs: %s"
-        logger.debug(msg, node_cls.__name__, args, kwargs)
+        logger.debug(msg, node_cls.__name__, args, node_kwargs)
         if issubclass(node_cls, mk.MkNav | mk.MkPage):
-            return node_cls(*args, parent=parent, **kwargs)
+            return node_cls(*args, parent=parent, **node_kwargs)
         page = mk.MkPage(name, parent=parent, **kwargs)
-        page += node_cls(*args, **kwargs)
+        page += node_cls(*args, **node_kwargs)
         return page
     if path.startswith(r"{{"):
         page = mk.MkPage(name, parent=parent, **kwargs)
@@ -241,7 +243,7 @@ class NavParser:
                     text = "\n".join(unindented)
                     subnav.parse.text(text, path=path, **kwargs)
                     page = subnav.add_page(is_index=True, **kwargs)
-                    page += upath.UPath(m[2]).read_text("utf-8")
+                    page += (path.parent / m[2]).read_text("utf-8")
                     msg = "Created subsection %s and loaded index page %s"
                     logger.debug(msg, m[1], m[2])
                     self._nav += subnav
@@ -302,7 +304,7 @@ class NavParser:
 
         folder = pathlib.Path(folder)
         nav = self._nav
-        for path in folder.iterdir():
+        for path in sorted(folder.iterdir()):
             is_hidden = path.name.startswith(("_", "."))
             if recursive and path.is_dir() and not is_hidden and any(path.iterdir()):
                 path = folder / path.parts[-1]
@@ -352,7 +354,7 @@ class NavParser:
         """
         # if isinstance(module, types.ModuleType):
         #     module = inspecthelpers.get_file(module)
-        for path in pathlib.Path(module).iterdir():
+        for path in sorted(pathlib.Path(module).iterdir()):
             is_hidden = path.name.startswith(("_", "."))
             if recursive and path.is_dir() and not is_hidden and any(path.iterdir()):
                 subnav = mknav.MkNav(path.name)

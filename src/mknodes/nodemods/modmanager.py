@@ -60,7 +60,7 @@ class ModManager:
             kwargs: Keyword arguments passed to the mod ctor
         """
         for kls in inspectfilters.list_subclasses(mod.Mod):
-            if kls.__name__ == "mod_name":
+            if kls.__name__ == mod_name:
                 instance = kls(**kwargs)
                 self.mods.append(instance)
                 return instance

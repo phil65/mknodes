@@ -45,6 +45,8 @@ class MkCliNav(mknav.MkNav):
         self.recursive = recursive
         self._section_name = section_name
         self._cli_info: clinspector.CommandInfo | None = None
+        # Names of the parent commands (nested navs), for clinspector's dotted command paths.
+        self._command_path: tuple[str, ...] = ()
         super().__init__(section=section_name, **kwargs)
 
     def __repr__(self) -> str:
@@ -112,6 +114,7 @@ class MkCliNav(mknav.MkNav):
                     parent=self,
                 )
                 subnav._cli_info = subcmd_info
+                subnav._command_path = (*self._command_path, name)
                 self.nav.register(subnav)
                 children.append(subnav)
             else:
@@ -173,10 +176,10 @@ class MkCliNav(mknav.MkNav):
             parent=self,
         )
 
-        # Add MkCliDoc for detailed documentation
+        # Add MkCliDoc for detailed documentation (nested commands: "group.command")
         page += mk.MkCliDoc(
             self.target,
-            prog_name=name,
+            prog_name=".".join((*self._command_path, name)),
             show_hidden=self.show_hidden,
         )
 
