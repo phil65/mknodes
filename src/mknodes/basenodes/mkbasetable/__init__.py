@@ -96,6 +96,20 @@ class MkBaseTable(mkcontainer.MkContainer):
             case _:
                 raise TypeError(data)
 
+    def append(self, other: Any) -> None:
+        """Append a row (a sequence of cells or a column -> cell mapping, as `add_row`).
+
+        A single node has no place in a table: it raises TypeError instead of being lost.
+
+        Args:
+            other: The row to append
+        """
+        if isinstance(other, dict | list | tuple):
+            self.add_row(other)
+            return
+        msg = f"{type(self).__name__} takes rows (a list or a dict of cells), got {other!r}"
+        raise TypeError(msg)
+
     def add_row(
         self,
         row: Sequence[str | mk.MkNode | None] | dict[str, str | None],

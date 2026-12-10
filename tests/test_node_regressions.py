@@ -204,3 +204,25 @@ def test_metadata_search_fields_use_material_search_key():
     assert "exclude_from_search" not in str(meta)
     meta.search_boost = None
     assert meta["search"] == {"exclude": True}
+
+
+@pytest.mark.parametrize("table_cls", [mk.MkTable, mk.MkHtmlTable])
+def test_table_append_adds_a_row(table_cls):
+    """Regression: += / append added to a temporary list, the item was lost."""
+    table = table_cls(data={"A": ["1"], "B": ["2"]})
+    table += ["3", "4"]
+    table.append({"A": "5", "B": "6"})
+    assert [len(cells) for cells in table.data.values()] == [3, 3]
+    with pytest.raises(TypeError, match="takes rows"):
+        table.append("not a row")
+
+
+def test_definition_list_append_keeps_the_item():
+    """Regression: += / append added to a temporary list, the item was lost."""
+    deflist = mk.MkDefinitionList(data=["first"])
+    deflist += "second"
+    assert list(deflist.data) == ["0", "1"]
+    assert "second" in deflist.to_markdown()
+    named = mk.MkDefinitionList(data={"1": "one"})
+    named.append("two")
+    assert len(named.get_items()) == 2  # noqa: PLR2004

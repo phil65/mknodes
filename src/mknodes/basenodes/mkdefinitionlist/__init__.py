@@ -69,6 +69,17 @@ class MkDefinitionList(mkcontainer.MkContainer):
         """Return the list of definition values."""
         return list(self.data.values())  # type: ignore[arg-type]
 
+    def append(self, other: str | mknode.MkNode) -> None:
+        """Append a definition; its term is its position, as for a list passed as `data`.
+
+        Args:
+            other: The node / text to append
+        """
+        key = str(len(self.data))
+        while key in self.data:  # terms of a mapping may already use the next number
+            key += "_"
+        self.data[key] = self.to_child_node(other)
+
     def set_items(self, data: Mapping[str, Any] | list[Any] | None) -> None:
         """Set items from data."""
         match data:
