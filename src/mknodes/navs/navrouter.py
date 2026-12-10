@@ -61,7 +61,7 @@ class NavRouter:
                 node.parent = self._nav
                 if isinstance(node, mkpage.MkPage):
                     node.created_by = fn
-                elif isinstance(node, mknav.MkNav) and node.index_page:
+                elif isinstance(node, mknav.MkNav) and node.index_page is not None:
                     node.index_page.created_by = fn
                 self._nav.nav[path] = node
 
@@ -101,11 +101,11 @@ class NavRouter:
                 node = mknav.MkNav(path[-1], parent=self._nav, **kwargs)
                 result = fn(node)
                 if inspect.iscoroutine(result):  # async route function (user code)
-                    final = coroutines.run_sync(result) or node
-                else:
-                    final = result or node
+                    result = coroutines.run_sync(result)
+                # (not `result or node`: an empty nav is falsy)
+                final = result if isinstance(result, mknav.MkNav) else node
                 final.parent = self._nav
-                if final.index_page:
+                if final.index_page is not None:
                     final.index_page.created_by = fn
                 self._nav.nav[path] = final
 
@@ -148,9 +148,9 @@ class NavRouter:
                 node = mkpage.MkPage(title=p, parent=self._nav, **kwargs)
                 result = fn(node)
                 if inspect.iscoroutine(result):  # async route function (user code)
-                    final = coroutines.run_sync(result) or node
-                else:
-                    final = result or node
+                    result = coroutines.run_sync(result)
+                # (not `result or node`: an empty page is falsy)
+                final = result if isinstance(result, mkpage.MkPage) else node
                 final.parent = self._nav
                 final.created_by = fn
                 self._nav.nav[path or self._nav.title or "Home"] = final

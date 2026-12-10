@@ -34,7 +34,7 @@ class Router:
             node.parent = nav
             if isinstance(node, mkpage.MkPage):
                 node.created_by = fn
-            elif isinstance(node, mknav.MkNav) and node.index_page:
+            elif isinstance(node, mknav.MkNav) and node.index_page is not None:
                 node.index_page.created_by = fn
             nav.nav[path] = node
 
@@ -42,25 +42,27 @@ class Router:
             node = mknav.MkNav(path[-1], parent=nav, **kwargs)
             if callable(condition) and not condition(node):
                 continue
-            node = fn(node) or node
+            result = fn(node)
+            node = result if isinstance(result, mknav.MkNav) else node  # empty navs are falsy
             if fn.__name__ != "_":
                 node._node_name = fn.__name__
             node.parent = nav  # in case a new MkNav was generated
-            if node.index_page:
+            if node.index_page is not None:
                 node.index_page.created_by = fn
             nav.nav[path] = node
 
         for path, (fn, kwargs, condition) in self._page_registry.items():
             p = path[-1] if path else (nav.title or "Home")
-            node = mkpage.MkPage(title=p, parent=nav, **kwargs)
-            if callable(condition) and not condition(node):
+            page = mkpage.MkPage(title=p, parent=nav, **kwargs)
+            if callable(condition) and not condition(page):
                 continue
-            node = fn(node) or node
+            returned = fn(page)
+            page = returned if isinstance(returned, mkpage.MkPage) else page  # empty pages too
             if fn.__name__ != "_":
-                node._node_name = fn.__name__
-            node.parent = nav  # in case a new MkPage was generated
-            node.created_by = fn
-            nav.nav[path or nav.title or "Home"] = node
+                page._node_name = fn.__name__
+            page.parent = nav  # in case a new MkPage was generated
+            page.created_by = fn
+            nav.nav[path or nav.title or "Home"] = page
 
     def route(
         self,
