@@ -18,9 +18,16 @@ def invalidate_all() -> None:
     _epoch += 1
 
 
-def cache_key() -> tuple[type, bool]:
-    """Key for renders: active renderer class and whether a Jinja pass follows."""
-    return type(rendering.current()), rendering.in_jinja_pass()
+type CacheKey = tuple[type, str, bool]
+
+
+def cache_key() -> CacheKey:
+    """Key for renders: active renderer (class + settings) and whether a Jinja pass follows.
+
+    Renderers with settings (`MdbookRenderer(admonish=True)`) show them in their repr.
+    """
+    renderer = rendering.current()
+    return type(renderer), repr(renderer), rendering.in_jinja_pass()
 
 
 class _State:
@@ -28,7 +35,7 @@ class _State:
 
     def __init__(self) -> None:
         self.epoch = _epoch
-        self.results: dict[tuple[type, bool], RenderResult] = {}
+        self.results: dict[CacheKey, RenderResult] = {}
         self.tree: RenderResult | None = None
 
 

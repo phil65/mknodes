@@ -159,12 +159,16 @@ class _Renderer:
         return has_docs or bool(self.opts.get("show_if_no_docstring"))
 
     def _passes_filters(self, name: str) -> bool:
-        keep = True
+        """Apply the filters like mkdocstrings: the last matching filter decides.
+
+        Without a match, a name is kept unless all filters are positive (include) ones.
+        """
+        keep: bool | None = None
         for negate, pattern in self.filters:
             if pattern.search(name):
                 keep = not negate
-            elif not negate:
-                keep = False
+        if keep is None:
+            return not self.filters or any(negate for negate, _ in self.filters)
         return keep
 
 

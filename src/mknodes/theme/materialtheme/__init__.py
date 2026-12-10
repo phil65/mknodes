@@ -85,6 +85,16 @@ class Tag:
     """Icon to show for the tag."""
 
 
+def _color_name(name: str) -> str:
+    """Normalize a Material color name like Material does ("Deep-Purple" -> "deep purple")."""
+    return str(name).strip().lower().replace("-", " ")
+
+
+def _color_entry(name: str) -> dict[str, str]:
+    """Return the colors of a Material color name (unknown names: indigo, Material's default)."""
+    return COLORS.get(_color_name(name), COLORS["indigo"])
+
+
 class MaterialTheme(theme.Theme):
     """Material Theme."""
 
@@ -146,8 +156,8 @@ class MaterialTheme(theme.Theme):
             data = [data]
         return [
             palette.Palette(
-                primary=pal.get("primary", "indigo"),
-                accent=pal.get("accent", "indigo"),
+                primary=_color_name(pal.get("primary", "indigo")),
+                accent=_color_name(pal.get("accent", "indigo")),
                 scheme=pal.get("scheme", "default"),
                 media=pal.get("media"),
                 toggle_name=pal.get("toggle", {}).get("name"),
@@ -162,7 +172,7 @@ class MaterialTheme(theme.Theme):
         color = self._get_color("accent", fallback="")
         if not color:
             color = self._get_color("primary", fallback="indigo")
-        return COLORS[color]["color"]
+        return _color_entry(color)["color"]
 
     def _get_color(self, color_type: Literal["primary", "accent"], fallback: str) -> str:
         """Return either primary or accent color.
@@ -223,13 +233,13 @@ class MaterialTheme(theme.Theme):
         if self._foreground_color:
             return self._foreground_color
         color = self._get_color("primary", fallback="indigo")
-        return COLORS[color]["color"]
+        return _color_entry(color)["color"]
 
     @property
     def _text_color(self) -> str:
         """Get the primary text color."""
         color = self._get_color("primary", fallback="indigo")
-        return COLORS[color]["text"]
+        return _color_entry(color)["text"]
 
     def set_primary_foreground_color(
         self,

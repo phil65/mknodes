@@ -115,7 +115,10 @@ def iter_markdown_lines(markdown: str) -> Iterator[tuple[int, str]]:
     """
     fence: str | None = None
     directives: list[str] = []  # open MyST directive fences with Markdown content
-    for i, line in enumerate(markdown.splitlines(), start=1):
+    # Numbered like the editors split pages (`split("\n")`): `splitlines()` also splits at
+    # form feeds, U+2028 & co., which shifts the line numbers.
+    for i, raw_line in enumerate(markdown.split("\n"), start=1):
+        line = raw_line.removesuffix("\r")
         if match := FENCE_RE.match(line):
             marker = match["fence"]
             if fence is None:

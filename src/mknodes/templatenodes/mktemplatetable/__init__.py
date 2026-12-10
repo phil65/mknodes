@@ -36,7 +36,7 @@ class MkTemplateTable(mknode.MkNode):
 
     def _cells_cache(
         self,
-    ) -> tuple[tuple[str, int], dict[tuple[type, bool], list[list[RenderResult]]]]:
+    ) -> tuple[tuple[str, int], dict[rendercache.CacheKey, list[list[RenderResult]]]]:
         """Cell renders per renderer class and Jinja pass (dropped when the layout changes)."""
         cache = self.__dict__.get("_cells")
         if cache is None or cache[0] != self._cells_key():
