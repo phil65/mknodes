@@ -1,4 +1,5 @@
 import ast
+import contextlib
 import os
 import pathlib
 from posixpath import join as urljoin
@@ -172,8 +173,9 @@ class NavParser:
         """
         path = pathlib.Path(path)
         if path.is_absolute():
-            path = os.path.relpath(path, pathlib.Path().absolute())
-            path = pathlib.Path(path)
+            # relpath fails across drives on Windows: such a path stays absolute
+            with contextlib.suppress(ValueError):
+                path = pathlib.Path(os.path.relpath(path, pathlib.Path().absolute()))
         return self.text(
             path.read_text("utf-8"),
             path=path,
