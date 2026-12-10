@@ -39,28 +39,29 @@ dependencies = [
   # Only add below (Copier)
   # TODO: make these optional
   "anybadge",
-  "anyenv[httpx2]>=2.1.0",
-  "anyio>=4.0",
+  "anyenv[httpx2]>=3.1.1",
+  "anyio>=4.10",
   "clinspector>=2.5.0",
-  "epregistry",
+  "epregistry>=2.0",
   "fieldz",
   # HTTP / Remote
   "fsspec",
   "git-changelog>=2.6.1",
-  "githarbor-rs>=0.1.0",
+  "githarbor-rs>=0.8",
   # Git(Hub)
   "gitpython",
-  "griffelib",
+  "griffelib>=2.4",
   "jinjarope[icons]>=2.0.0",
   "logfire>=6.0",  # older versions lack otel caps; 3.x imports undeclared importlib_metadata
-  "markdown>=3.5",
+  "markdown>=3.10",
   "minijinja>=3.1.0",
   "natsort",
   "packaging>=23.0",
   "pipdeptree>=3.0.0",
   "platformdirs",
-  "pydantic",
-  "pymdown-extensions>=10.0",
+  "pycons>=1.3.1",  # imported directly (utils/iconcache.py)
+  "pydantic>=2.12",
+  "pymdown-extensions>=13.1",
   # Tools
   "pytest-asyncio>=1.3.0",
   "python-dotenv",
@@ -69,12 +70,12 @@ dependencies = [
   "rich>=13.0",
   # Serialization
   "tomli-w",
-  "typer>=0.12.0",
-  "universal_pathlib",
-  "upathtools[httpx]",
-  "yamling",
+  "typer>=0.20",
+  "universal_pathlib>=0.3",
+  "upathtools[httpx]>=1.26",
+  "yamling>=2.1",
   # "marimo>=0.11.2; python_version < '3.14'",
-  "zensical>=0.0.11",
+  "zensical>=0.1.6",
 ]
 
 [project.urls]
@@ -95,10 +96,10 @@ mknodes = "mknodes.jinja:setup_env"
 
 [project.optional-dependencies]
 # Flavour-aware `to_html()`: comrak for GitHub / mdBook, markdown-it-py + MyST plugins for MyST.
-html = ["markdown-it-py>=3", "mdit-py-plugins>=0.4", "mkconvert[comrak]>=2.2.0"]
+html = ["markdown-it-py>=4", "mdit-py-plugins>=0.5", "mkconvert[comrak]>=2.2.0"]
 llm = ["agentpool>=2.10"]
 mkdocs = ["mkdocs>=1.6", "mkdocs-material>=9.6"]
-sphinx = ["furo>=2024.8", "myst-parser>=4", "sphinx>=8", "sphinx-design>=0.6"]
+sphinx = ["furo>=2025.7", "myst-parser>=5", "sphinx>=9", "sphinx-design>=0.7"]
 
 [dependency-groups]
 dev = [
