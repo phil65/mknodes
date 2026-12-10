@@ -1,3 +1,7 @@
+# Lazy on Python 3.15+ (PEP 810; a no-op before): requests (~40 ms) only for
+# CaseInsensitiveDict inside a property.
+__lazy_modules__ = ["requests"]
+
 import collections
 import contextlib
 import email.utils

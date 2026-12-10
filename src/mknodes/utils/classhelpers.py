@@ -1,3 +1,6 @@
+# Lazy on Python 3.15+ (PEP 810; a no-op before): griffe is only used inside functions.
+__lazy_modules__ = ["griffe"]
+
 from collections.abc import Callable
 import contextlib
 import functools

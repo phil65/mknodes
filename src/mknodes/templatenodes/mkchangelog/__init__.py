@@ -1,3 +1,7 @@
+# Lazy on Python 3.15+ (PEP 810; a no-op before): git-changelog (~25 ms) only runs
+# when a changelog gets built.
+__lazy_modules__ = ["git_changelog"]
+
 import contextlib
 import functools
 import io

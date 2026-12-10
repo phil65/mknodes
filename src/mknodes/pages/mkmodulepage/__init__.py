@@ -1,3 +1,7 @@
+# Lazy on Python 3.15+ (PEP 810; a no-op before): the Griffe registry (and Griffe,
+# ~30 ms) is only used inside functions.
+__lazy_modules__ = ["mknodes.info"]
+
 import pathlib
 from typing import Any, TYPE_CHECKING
 

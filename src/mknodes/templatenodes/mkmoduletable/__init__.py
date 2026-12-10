@@ -1,3 +1,7 @@
+# Lazy on Python 3.15+ (PEP 810; a no-op before): the Griffe registry (and Griffe,
+# ~30 ms) is only used inside functions.
+__lazy_modules__ = ["mknodes.info"]
+
 from mknodes.info import grifferegistry
 from mknodes.templatenodes import mktemplatetable
 from mknodes.utils import classhelpers, helpers, log

@@ -1,3 +1,7 @@
+# Lazy on Python 3.15+ (PEP 810; a no-op before): Griffe (and its registry) is only
+# used inside functions.
+__lazy_modules__ = ["griffe", "mknodes.info"]
+
 import griffe
 
 from mknodes.info import grifferegistry

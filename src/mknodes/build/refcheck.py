@@ -18,6 +18,10 @@ The check is conservative: only dotted Python paths of packages documented on th
 slugs or to other projects never produce false positives.
 """
 
+# Lazy on Python 3.15+ (PEP 810; a no-op before): the Griffe registry (and Griffe,
+# ~30 ms) is only used inside functions.
+__lazy_modules__ = ["mknodes.info"]
+
 from collections import Counter
 import dataclasses
 import difflib
