@@ -132,8 +132,13 @@ class CodeIncludePreprocessor(Preprocessor):
 
         return None
 
-    def process_include(self, path: str) -> str:
-        """Process a single file include and wrap in code block."""
+    def process_include(self, path: str, indent: str = "") -> str:
+        """Process a single file include and wrap in code block.
+
+        Args:
+            path: Path of the file to include
+            indent: Indentation of the include line (the code block gets the same)
+        """
         snippet_path = self.get_snippet_path(path)
         if not snippet_path:
             if self.check_paths:
@@ -142,7 +147,7 @@ class CodeIncludePreprocessor(Preprocessor):
             return ""
 
         try:
-            content = snippet_path.read_text()
+            content = snippet_path.read_text(encoding="utf-8")
         except Exception as e:
             if self.check_paths:
                 msg = f"Error reading '{path}': {e}"
@@ -155,7 +160,12 @@ class CodeIncludePreprocessor(Preprocessor):
 
         # Build code block with proper fenced code syntax
         # Use placeholder to protect from premature markdown processing
-        code_block = f'```{language} title="{filename}"\n{content.rstrip()}\n```'
+        # The fence must be longer than any backtick run in the file (Markdown files).
+        longest = max((len(run) for run in re.findall(r"`+", content)), default=0)
+        fence = "`" * max(3, longest + 1)
+        code_block = f'{fence}{language} title="{filename}"\n{content.rstrip()}\n{fence}'
+        # The placeholder line carries the indentation, the following lines get it here.
+        code_block = code_block.replace("\n", f"\n{indent}")
 
         # Create unique placeholder with counter to avoid collisions
         self.placeholder_counter += 1
@@ -164,7 +174,7 @@ class CodeIncludePreprocessor(Preprocessor):
         # Store for later replacement
         self.placeholder_cache[placeholder] = code_block
 
-        return f"\n{placeholder}\n"
+        return f"\n{indent}{placeholder}\n"
 
     def run(self, lines: list[str]) -> list[str]:
         """Process all includes in content."""
@@ -173,7 +183,7 @@ class CodeIncludePreprocessor(Preprocessor):
         def replace_include(match: re.Match) -> str:
             path = match.group("path").strip()
             try:
-                return self.process_include(path)
+                return self.process_include(path, indent=match.group("space"))
             except CodeIncludeError as e:
                 if self.check_paths:
                     raise

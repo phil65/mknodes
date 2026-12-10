@@ -45,9 +45,10 @@ _sessions: dict[str, dict[str, Any]] = defaultdict(dict)
 _counter: int = 0
 
 
-def _buffer_print(buffer: StringIO, *texts: Any, end: str = "\n", **kwargs: Any) -> None:
-    """Print function that writes to a buffer."""
-    buffer.write(" ".join(str(text) for text in texts) + end)
+def _buffer_print(buffer: StringIO, *texts: Any, **kwargs: Any) -> None:
+    """Print function that writes to a buffer (unless `file` is given)."""
+    kwargs.setdefault("file", buffer)
+    print(*texts, **kwargs)
 
 
 def _get_mknodes_namespace() -> dict[str, Any]:
@@ -232,7 +233,7 @@ def formatter(
             location=f"python exec block: {diagnostics.first_line(source)}",
         )
         error_md = _format_error(source, e)
-        return md.convert(error_md)
+        return _convert_markdown_safe(error_md, md)
 
     # Empty output
     if not output.strip() and not show_source:
@@ -242,7 +243,7 @@ def formatter(
     if html_output:
         if show_source:
             # Need to convert source block to HTML and combine
-            source_html = md.convert(f"```python\n{source}\n```")
+            source_html = _convert_markdown_safe(f"```python\n{source}\n```", md)
             if show_source == "above":
                 return f"{source_html}\n{output}"
             if show_source == "below":
@@ -272,13 +273,20 @@ def _convert_markdown_safe(text: str, md: Markdown) -> str:
     """
     from markdown import Markdown as Md
 
-    # Create minimal markdown instance with just the extensions needed for code blocks
+    # Create a markdown instance with the extensions the output uses: code blocks, tables,
+    # the source / result tabs (`source="tabbed-left"`) and printed nodes (admonitions, ...).
     fresh_md = Md(
         extensions=[
             "tables",
+            "admonition",
+            "attr_list",
+            "md_in_html",
+            "pymdownx.details",
             "pymdownx.superfences",
+            "pymdownx.tabbed",
         ],
         extension_configs={
+            "pymdownx.tabbed": {"alternate_style": True},
             "pymdownx.superfences": {
                 "custom_fences": [
                     {
@@ -289,7 +297,7 @@ def _convert_markdown_safe(text: str, md: Markdown) -> str:
                         ).fence_code_format,
                     }
                 ]
-            }
+            },
         },
     )
     return fresh_md.convert(text)

@@ -60,6 +60,10 @@ class MkNodesBlock(Block):
             self._node_env = create_node_environment(node)
         return self._node_env
 
+    def on_markdown(self) -> str:
+        """Keep the block content raw: it is a Jinja template, not Markdown."""
+        return "raw"
+
     def on_create(self, parent: ET.Element) -> ET.Element:
         """Create the container element for the rendered content."""
         # Create a div container that will hold the rendered markdown
@@ -67,17 +71,8 @@ class MkNodesBlock(Block):
 
     def on_end(self, block: ET.Element) -> None:
         """Process the block content and render using NodeEnvironment."""
-        # Extract text content from child elements since the content
-        # has already been processed into HTML elements
-        jinja_content = ""
-
-        for child in block:
-            if child.text:
-                jinja_content += child.text
-            if child.tail:
-                jinja_content += child.tail
-
-        jinja_content = jinja_content.strip()
+        # The raw template text (see `on_markdown`).
+        jinja_content = (block.text or "").strip()
 
         if not jinja_content:
             return
