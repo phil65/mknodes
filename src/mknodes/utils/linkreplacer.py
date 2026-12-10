@@ -31,6 +31,8 @@ class LinkReplacer:
     def __call__(self, match: re.Match[str]) -> str:
         filename = urllib.parse.unquote(match.group(3).strip())
         if filename not in self.mapping:
+            if match.string[match.start() - 1 : match.start()] == "!":
+                return match.group(0)  # an image of a file we don't know: keep it
             return f"`{match.group(1)}`"
         filenames = self.mapping[filename]
         # A file next to the page wins (the link is relative to the page).

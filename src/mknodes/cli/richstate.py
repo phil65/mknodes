@@ -13,10 +13,13 @@ class RichState:
             log_names: Logger names
             level: Logging level
         """
+        from rich.console import Console
         from rich.logging import RichHandler
 
+        # stderr: stdout is output (`mknodes render` writes the rendered text there).
         self.stream = RichHandler(
             level,
+            console=Console(stderr=True),
             markup=False,
             rich_tracebacks=True,
             omit_repeated_times=False,

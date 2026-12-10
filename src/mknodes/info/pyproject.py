@@ -92,7 +92,9 @@ class PyProject(configfile.TomlFile):
     @functools.cached_property
     def build_system(self) -> buildsystems.BuildSystem:
         """Return the build system set as build backend."""
-        back_end = self._data["build-system"]["build-backend"]
+        # No [build-system] / build-backend: pip / build use setuptools' legacy backend.
+        build_system = self._data.get("build-system") or {}
+        back_end = build_system.get("build-backend", "setuptools.build_meta:__legacy__")
         for p in buildsystems.BUILD_SYSTEMS.values():
             if p.build_backend == back_end:
                 return p

@@ -1,5 +1,6 @@
 import collections
 import contextlib
+import email.utils
 import functools
 from importlib import metadata
 from typing import TYPE_CHECKING, Any
@@ -32,6 +33,19 @@ def _format_person(person: dict[str, str]) -> str:
     return f"{name} <{email}>" if name and email else email or name
 
 
+def _extra_requirement(dep: str, extra: str) -> str:
+    """Return the Requires-Dist value of a dependency of an extra (keeping its marker)."""
+    req, sep, marker = dep.partition(";")
+    if sep and marker.strip():
+        return f'Requires-Dist: {req.strip()}; ({marker.strip()}) and extra == "{extra}"'
+    return f'Requires-Dist: {req.strip()}; extra == "{extra}"'
+
+
+def _persons(value: str) -> list[tuple[str, str]]:
+    """Parse an Author-email value into (name, email) tuples."""
+    return [(name, mail) for name, mail in email.utils.getaddresses([value]) if name or mail]
+
+
 class PyProjectDistribution(metadata.Distribution):
     """A distribution built from `pyproject.toml` (for projects which are not installed).
 
@@ -61,8 +75,12 @@ class PyProjectDistribution(metadata.Distribution):
             lines.append(f"Summary: {summary}")
         if keywords := p.get("keywords"):
             lines.append(f"Keywords: {','.join(keywords)}")
-        if authors := [_format_person(a) for a in p.get("authors") or []]:
-            lines.append(f"Author-email: {', '.join(a for a in authors if a)}")
+        persons = p.get("authors") or []
+        # Core metadata: people with an email go to Author-email, name-only ones to Author.
+        if emails := [_format_person(a) for a in persons if a.get("email")]:
+            lines.append(f"Author-email: {', '.join(emails)}")
+        if names := [a["name"] for a in persons if a.get("name") and not a.get("email")]:
+            lines.append(f"Author: {', '.join(names)}")
         if isinstance(lic := p.get("license"), str):
             lines.append(f"License-Expression: {lic}")
         lines += [f"Classifier: {c}" for c in p.get("classifiers") or []]
@@ -72,7 +90,7 @@ class PyProjectDistribution(metadata.Distribution):
         lines += [f"Requires-Dist: {dep}" for dep in p.get("dependencies") or []]
         for extra, deps in (p.get("optional-dependencies") or {}).items():
             lines.append(f"Provides-Extra: {extra}")
-            lines += [f'Requires-Dist: {dep}; extra == "{extra}"' for dep in deps]
+            lines += [_extra_requirement(dep, extra) for dep in deps]
         text = "\n".join(lines) + "\n"
         if description := self._readme_text():
             text += f"\n{description}"
@@ -212,17 +230,16 @@ class PackageInfo:
     @functools.cached_property
     def author_email(self) -> str:
         """The first found package author email address."""
-        if mail := self.metadata.get("author_email"):
-            mail = mail.split(",")[0].split(" ")[-1]
-            return mail.replace("<", "").replace(">", "")
-        return ""
+        persons = _persons(self.metadata.get("author_email") or "")
+        return persons[0][1] if persons else ""
 
     @functools.cached_property
     def author_name(self) -> str:
         """The first found package author name."""
-        if mail := self.metadata.get("author_email"):
-            return mail.split(",")[0].rsplit(" ", 1)[0]
-        return ""
+        if persons := _persons(self.metadata.get("author_email") or ""):
+            name, mail = persons[0]
+            return name or mail
+        return (self.metadata.get("author") or "").split(",")[0].strip()
 
     @functools.cached_property
     def authors(self) -> dict[str, str]:
@@ -233,12 +250,12 @@ class PackageInfo:
          ...
          }
         """
-        authors: dict[str, str] = {}
-        for v in self.metadata.get("author_email", "").split(","):
-            mail = v.split(" ")[-1]
-            mail = mail.replace("<", "").replace(">", "")
-            name = v.rsplit(" ", 1)[0]
-            authors[name] = mail
+        authors = {
+            name or mail: mail for name, mail in _persons(self.metadata.get("author_email") or "")
+        }
+        for name in (self.metadata.get("author") or "").split(","):
+            if name.strip():
+                authors.setdefault(name.strip(), "")
         return authors
 
     @functools.cached_property

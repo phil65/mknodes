@@ -104,7 +104,10 @@ class GeneratedFolder:
             lines = [MANIFEST_MARKER, f"/{self.manifest_path.name}"]
             lines += [f"/{p}" for p in sorted(self.written)]
             text = "\n".join(lines) + "\n"
-            if not self.manifest_path.is_file() or self.manifest_path.read_text() != text:
+            if (
+                not self.manifest_path.is_file()
+                or self.manifest_path.read_text(encoding="utf-8") != text
+            ):
                 self.manifest_path.write_text(text, encoding="utf-8")
         return removed
 
@@ -191,8 +194,14 @@ class Writer:
             return
         generated = GeneratedFolder(docs_dir)
         skipped = {*generated.previous, generated.manifest_path.name}
+        target = folder.path.resolve()
         for root, dirs, files in os.walk(docs_dir):
-            dirs[:] = [d for d in dirs if d not in SKIP_MIRROR_DIRS]
+            # The generated folder may be inside the docs folder: never copy it into itself.
+            dirs[:] = [
+                d
+                for d in dirs
+                if d not in SKIP_MIRROR_DIRS and (pathlib.Path(root) / d).resolve() != target
+            ]
             for filename in files:
                 if any(fnmatch.fnmatch(filename, p) for p in exclude):
                     continue

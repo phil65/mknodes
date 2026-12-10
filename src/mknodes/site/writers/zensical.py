@@ -372,7 +372,10 @@ class ZensicalWriter(Writer):
         if self.settings.site_dir:
             cfg["site_dir"] = self.settings.site_dir
         if templates_dir:
-            cfg["theme"] = {"custom_dir": templates_dir}
+            # INHERIT merges mappings; a `theme: material` string would lose its name.
+            src_theme = src.get("theme")
+            name = {"name": src_theme} if isinstance(src_theme, str) else {}
+            cfg["theme"] = {**name, "custom_dir": templates_dir}
         user_nav = src.get("nav")
         if not isinstance(user_nav, list):
             user_nav = []

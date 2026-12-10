@@ -61,7 +61,7 @@ class License:
         Args:
             path: Path to get license from.
         """
-        p = upath.Uath(path)
+        p = upath.UPath(path)
         content = p.read_text(encoding="utf-8")
         return cls(path=str(p), content=content, name=p.name, identifier=p.name)
 

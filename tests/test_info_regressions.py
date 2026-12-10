@@ -1,0 +1,182 @@
+"""Regression tests for project info (git, pyproject, metadata), links, writers and the CLI."""
+
+import os
+from typing import TYPE_CHECKING
+
+import pytest
+
+import mknodes as mk
+from mknodes.build import BuildOutput
+from mknodes.cli import richstate
+from mknodes.info import folderinfo, gitrepository, license as license_, linkprovider, packageinfo
+from mknodes.info.pyproject import PyProject
+from mknodes.site import GeneratorSettings
+from mknodes.site.writers import MkDocsWriter
+from mknodes.site.writers.base import GeneratedFolder, Writer
+from mknodes.utils import linkreplacer
+
+
+if TYPE_CHECKING:
+    import pathlib
+
+
+@pytest.fixture
+def no_git_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # git hooks (e.g. pre-commit) export GIT_DIR / GIT_INDEX_FILE: don't touch that repo
+    for var in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(var)
+
+
+def _init_repo(path: pathlib.Path, branch: str):
+    import git
+
+    repo = git.Repo.init(path, initial_branch=branch)
+    with repo.config_writer() as cw:
+        cw.set_value("user", "name", "Test")
+        cw.set_value("user", "email", "test@example.com")
+    repo.index.commit("first")
+    repo.index.commit("second")
+    return repo
+
+
+def test_rich_logging_goes_to_stderr():
+    state = richstate.RichState(log_names=("mknodes.test_richstate",))
+    assert state.stream.console.stderr
+
+
+def test_unpublished_extra_with_marker(tmp_path: pathlib.Path):
+    data = {
+        "project": {
+            "name": "demo",
+            "dependencies": ["requests"],
+            "optional-dependencies": {"a": ['foo; python_version < "3.20"', "bar"]},
+        }
+    }
+    dist = packageinfo.PyProjectDistribution(data, tmp_path)
+    info = packageinfo.PackageInfo("demo", distribution=dist)
+    assert set(info.extras["a"]) == {"foo", "bar"}
+    assert "requests" in info.required_package_names
+
+
+def test_unpublished_name_only_authors(tmp_path: pathlib.Path):
+    data = {
+        "project": {
+            "name": "demo",
+            "authors": [{"name": "John Doe"}, {"name": "Jane Roe", "email": "jane@example.org"}],
+        }
+    }
+    info = packageinfo.PackageInfo("demo", packageinfo.PyProjectDistribution(data, tmp_path))
+    assert info.author_name == "Jane Roe"
+    assert info.author_email == "jane@example.org"
+    assert info.authors == {"Jane Roe": "jane@example.org", "John Doe": ""}
+
+
+def test_pyproject_without_build_system(tmp_path: pathlib.Path):
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
+    build_system = PyProject(tmp_path / "pyproject.toml").build_system
+    assert build_system.build_backend == "setuptools.build_meta:__legacy__"
+
+
+def test_license_from_path(tmp_path: pathlib.Path):
+    path = tmp_path / "LICENSE"
+    path.write_text("MIT License\n", encoding="utf-8")
+    lic = license_.License.from_path(path)
+    assert lic.content == "MIT License\n"
+
+
+@pytest.mark.parametrize(
+    ("remote", "expected"),
+    [
+        ("https://github.com/owner/repo.git", "https://github.com/owner/repo"),
+        (
+            "https://github.com/owner/owner.github.io.git",
+            "https://github.com/owner/owner.github.io",
+        ),
+        ("git@github.com:owner/repo.git", "https://github.com/owner/repo"),
+        ("ssh://git@github.com/owner/repo.git", "https://github.com/owner/repo"),
+        ("https://code.gitea.io/owner/repo/", "https://code.gitea.io/owner/repo"),
+        ("/local/path/repo", "/local/path/repo"),
+    ],
+)
+def test_remote_web_url(remote: str, expected: str):
+    assert gitrepository.web_url(remote) == expected
+
+
+@pytest.mark.parametrize(
+    ("url", "user", "name"),
+    [
+        ("https://github.com/owner/owner.github.io/", "owner", "owner.github.io"),
+        ("https://github.com/owner/repo.git", "owner", "repo"),
+        ("https://github.com/owner/repo/tree/main", "owner", "repo"),
+        ("https://github.com/owner/repo", "owner", "repo"),
+    ],
+)
+def test_github_regex_repo_names(url: str, user: str, name: str):
+    match = folderinfo.GITHUB_REGEX.match(url)
+    assert match
+    assert match.groups() == (user, name)
+
+
+def test_repo_name_and_url_of_ssh_remote(tmp_path: pathlib.Path, no_git_env: None):
+    repo = _init_repo(tmp_path, "main")
+    repo.create_remote("origin", "git@github.com:owner/my.site.git")
+    gitrepo = gitrepository.GitRepository(tmp_path)
+    assert gitrepo.repo_name == "my.site"
+    assert gitrepo.repo_url == "https://github.com/owner/my.site/"
+
+
+def test_default_branch_other_than_main(tmp_path: pathlib.Path, no_git_env: None):
+    _init_repo(tmp_path, "develop")
+    gitrepo = gitrepository.GitRepository(tmp_path)
+    assert gitrepo.main_branch == "develop"
+    assert len(gitrepo.all_commits) == 2  # noqa: PLR2004
+
+
+def test_detached_checkout_without_default_branch(tmp_path: pathlib.Path, no_git_env: None):
+    repo = _init_repo(tmp_path, "feature")
+    repo.git.checkout("--detach")
+    repo.git.branch("-D", "feature")
+    gitrepo = gitrepository.GitRepository(tmp_path)
+    assert len(gitrepo.all_commits) == 2  # noqa: PLR2004
+
+
+def test_links_to_index_pages():
+    nav = mk.MkNav()
+    home = nav.add_page("Home", is_index=True)
+    section = nav.add_nav("Section")
+    index = section.add_page("Section", is_index=True)
+    page = section.add_page("Page")
+    links = linkprovider.LinkProvider(base_url="https://example.org/docs/")
+    assert links.url_for_page(index) == "https://example.org/docs/Section/"
+    assert links.url_for_page(page) == f"https://example.org/docs/{page.resolved_file_path[:-3]}/"
+    assert links.url_for_page(home) == "https://example.org/docs/"
+    links.use_directory_urls = False
+    assert links.url_for_page(index) == "https://example.org/docs/Section/index.html"
+
+
+def test_link_replacer_keeps_unknown_images():
+    replacer = linkreplacer.LinkReplacer()
+    replacer.mapping["known.md"].append("known.md")
+    text = "![Logo](logo.png) [Known](known.md) [Gone](gone.md)"
+    result = replacer.replace(text, "index.md")
+    assert result.startswith("![Logo](logo.png) [Known](known.md)")
+    assert result.endswith("`Gone`")
+
+
+def test_mirroring_skips_generated_folder_inside_docs(tmp_path: pathlib.Path):
+    docs = tmp_path / "docs"
+    (docs / "_gen").mkdir(parents=True)
+    (docs / "guide.md").write_text("guide", encoding="utf-8")
+    for _ in range(2):
+        folder = GeneratedFolder(docs / "_gen", owned=True)
+        Writer._mirror_docs(None, docs, folder, BuildOutput())  # type: ignore[arg-type]
+        folder.finish()
+    files = sorted(p.relative_to(docs).as_posix() for p in docs.rglob("*.md"))
+    assert files == ["_gen/guide.md", "guide.md"]
+
+
+def test_mkdocs_writer_keeps_string_theme_name(tmp_path: pathlib.Path):
+    (tmp_path / "mkdocs.yml").write_text("site_name: X\ntheme: material\n", encoding="utf-8")
+    writer = MkDocsWriter(GeneratorSettings.load(tmp_path))
+    cfg = writer.build_config(BuildOutput(), templates_dir="overrides")
+    assert cfg["theme"] == {"name": "material", "custom_dir": "overrides"}

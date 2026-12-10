@@ -245,9 +245,9 @@ class LinkProvider:
         Args:
             nav: The Nav to link to
         """
-        if nav.index_page:
+        if nav.index_page is not None:
             path = nav.index_page.resolved_file_path
-            path = path.replace(".md", ".html")
+            path = path.removesuffix(".md") + ".html"
         else:
             path = nav.resolved_file_path
         return self.base_url + path
@@ -258,9 +258,14 @@ class LinkProvider:
         Args:
             page: The Page to link to
         """
-        path = page.resolved_file_path
-        path = path.replace(".md", "/") if self.use_directory_urls else path.replace(".md", ".html")
-        return self.base_url + path
+        stem = page.resolved_file_path.removesuffix(".md")
+        if not self.use_directory_urls:
+            return f"{self.base_url}{stem}.html"
+        # Index pages are served at their folder (`Section/index.md` -> `Section/`).
+        folder, _, name = stem.rpartition("/")
+        if name in {"index", "README"}:
+            return f"{self.base_url}{folder}/" if folder else (self.base_url or "./")
+        return f"{self.base_url}{stem}/"
 
     def url_for_header(self, header: mk.MkHeader) -> str:
         """Return the final URL for given MkHeader.

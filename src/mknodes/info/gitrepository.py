@@ -1,6 +1,7 @@
 import contextlib
 import functools
 import pathlib
+import re
 from typing import TYPE_CHECKING, Any, Self
 
 import git
@@ -17,6 +18,27 @@ if TYPE_CHECKING:
 
 
 logger = log.get_logger(__name__)
+
+# scp-like SSH remotes: `git@github.com:owner/repo.git`
+_SCP_REMOTE_RE = re.compile(r"^(?:[\w.\-]+@)?(?P<host>[\w.\-]+\.[\w\-]+):(?!//)(?P<path>.+)$")
+
+
+def web_url(remote_url: str) -> str:
+    """Return the web URL of a git remote (no trailing slash / `.git`).
+
+    SSH remotes (`git@host:owner/repo.git`, `ssh://git@host/owner/repo`) become
+    `https://host/owner/repo`; other URLs (https, local paths) only lose the suffixes.
+    """
+    url = remote_url.strip().removesuffix("/").removesuffix(".git").removesuffix("/")
+    if match := _SCP_REMOTE_RE.match(url):
+        return f"https://{match['host']}/{match['path'].lstrip('/')}"
+    for scheme in ("ssh://", "git+ssh://", "ssh+git://"):
+        if url.startswith(scheme):
+            host_path = url.removeprefix(scheme).split("@", 1)[-1]
+            host, _, path = host_path.partition("/")
+            return f"https://{host.split(':')[0]}/{path}"
+    return url
+
 
 _FORGE_DISPLAY_NAMES = {
     "github": "GitHub",
@@ -53,9 +75,21 @@ class GitRepository(git.Repo):
 
     @functools.cached_property
     def main_branch(self) -> str:
-        """The default branch of the repository."""
-        has_master_branch = any(branch.name == "master" for branch in self.heads)
-        return "master" if has_master_branch else "main"
+        """The default branch of the repository.
+
+        `master` / `main` if there is such a branch, else the checked-out branch, else the
+        default branch of the remote (detached checkouts in CI), else `main`.
+        """
+        heads = {branch.name for branch in self.heads}
+        for name in ("master", "main"):
+            if name in heads:
+                return name
+        with contextlib.suppress(TypeError):  # detached HEAD
+            return self.active_branch.name
+        for remote in self.remotes:
+            with contextlib.suppress(Exception):
+                return remote.refs.HEAD.ref.remote_head  # type: ignore[no-any-return]
+        return "main"
 
     @classmethod
     def clone_from(  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]
@@ -98,14 +132,14 @@ class GitRepository(git.Repo):
         Falls back to the name of the working directory if there is no remote.
         """
         if url := self.remote_url:
-            return url.split(".git")[0].rstrip("/").split("/")[-1].split(":")[-1]
+            return web_url(url).split("/")[-1]
         return pathlib.Path(self.working_dir).name
 
     @functools.cached_property
     def repo_url(self) -> str:
         """Url of the remote repository (without .git). Empty if there is no remote."""
         if url := self.remote_url:
-            return url.split(".git")[0] + "/"
+            return web_url(url) + "/"
         return ""
 
     @functools.cached_property
@@ -173,6 +207,8 @@ class GitRepository(git.Repo):
             branch: Branch to get commits from. Defaults to main / master.
         """
         rev = branch or self.main_branch
+        if not branch and rev not in {head.name for head in self.heads}:
+            rev = "HEAD"  # e.g. a detached CI checkout without a local default branch
         try:
             kwargs: dict[str, Any] = {} if not num else {"max_count": num}
             return CommitList(self.iter_commits(rev, **kwargs))
