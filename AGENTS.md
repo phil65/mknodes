@@ -38,7 +38,7 @@ dependencies and must not be imported by library code (`MkPluginFlow` was remove
 - `jinja/`: node environments exposing all nodes as filters/globals: `NodeEnvironmentBase`
   (`nodeenvironment.py`, engine-independent, uses jinjarope's `TemplateEngine` protocol),
   `NodeEnvironment` (Jinja2, default) and `MiniJinjaNodeEnvironment` (`minijinjaenv.py`,
-  extra `minijinja`); `create_node_environment()` picks one (`jinja_engine` setting /
+  `minijinja` package, a core dependency); `create_node_environment()` picks one (`jinja_engine` setting /
   `--jinja-engine` / `MKNODES_JINJA_ENGINE`). `filters.py`. Registered as
   `jinjarope.environment` entry point. Templates must work with both engines (no `obj._x`:
   use the `getattr` filter; CI runs the tests with `MKNODES_JINJA_ENGINE=minijinja` too).
@@ -183,7 +183,7 @@ writer (zensical: docs dir + `mkdocs.generated.yml`).
 
 ```bash
 uv sync --all-extras                 # setup (CI uses this)
-uv run pytest                        # tests (also run by the pre-commit hook)
+uv run pytest -n auto                # tests (xdist, like CI; also run by the pre-push hook)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src/                     # type checker (mypy, not ty)
 uv run mknodes build -v         # docs build, as in documentation.yml
@@ -200,6 +200,13 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
   `annotation_format=annotationlib.Format.FORWARDREF`, and decorators that evaluate them
   (e.g. `logfire.instrument`) need runtime imports. In class bodies, an attribute/property named like
   an imported module shadows it in annotations (see `build/output.py`).
+- Lazy imports: modules that use a heavy library only inside functions declare it in a
+  literal `__lazy_modules__` (PEP 810: effective on 3.15, a no-op on 3.14; ruff TID255 flags
+  module-level use), e.g. griffe, requests, git_changelog and `mknodes.info` (Griffe registry).
+  `tests/test_import.py` checks them on 3.15. `mknodes/__init__` stays eager: node registries
+  (`jinja.get_nodes()`, class diagrams / pages listing subclasses) need every node class.
+- logfire is optional (`mknodes[logfire]`): never import it at module level (an installed
+  logfire also gets imported by pydantic's plugin hook in every process).
 - mypy is the type checker in CI and pre-commit (template deviation: the template uses ty;
   `ty check` still reports ~77 findings, mostly container `get_items` overrides and
   navigation router unions, so the switch is a separate task).
@@ -220,7 +227,7 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
 - Managed with the copier-phil65 template (`.copier-answers.yml`; `copier update` merges
   template changes). Deviations to keep on updates: `documentation.yml` is mknodes' own
   (multi-engine build with `--offline`, the `docs-github` branch job), `build.yml` adds
-  Graphviz, a full-history checkout and mypy instead of ty, the `docs` group has no
+  Graphviz, a full-history checkout (test jobs) and mypy instead of ty (lint job), the `docs` group has no
   `mknodes` (self) entry, ruff also ignores E501 / RUF012, `codspeed.yml` is not from the
   template.
 - Many nodes need network or external tools: icons come from the Iconify API via
@@ -239,7 +246,7 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
   site builds pin them in `mknodes.lock` (committed for the manual; CI docs builds run
   `--offline`, a missing input fails them: refresh with `uv run duty refresh-inputs`). New network / subprocess work in nodes should be an input kind, see
   `design/inputs-store.md`. Tests replace `complete_llm` with a fake (`tests/conftest.py`).
-- Tests that run git must clear `GIT_*` env vars (the pre-commit hook runs pytest with
+- Tests that run git must clear `GIT_*` env vars (the pre-push hook runs pytest with
   `GIT_DIR`/`GIT_INDEX_FILE` set), see `tests/test_gitrepository.py`.
 - New container-like nodes must render children via `rendering.current().render_child(item)`
   (not `item.get_content()` + `item.get_processors()`), otherwise flavours don't reach them.
