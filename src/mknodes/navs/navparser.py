@@ -19,10 +19,10 @@ if TYPE_CHECKING:
 
 logger = log.get_logger(__name__)
 
-# for SUMMARY.md parsing
-SECTION_AND_FILE_RE = r"^\* \[(.*)\]\((.*)\)"
-SECTION_AND_FOLDER_RE = r"^\* \[(.*)\]\((.*)\/\)"
-SECTION_RE = r"^\* (.*)"
+# for SUMMARY.md parsing (list items with `*`, `-` or `+`)
+SECTION_AND_FILE_RE = r"^[*+-] \[(.*)\]\((.*)\)"
+SECTION_AND_FOLDER_RE = r"^[*+-] \[(.*)\]\((.*)\/\)"
+SECTION_RE = r"^[*+-] (.*)"
 
 # for ->MkNode parsing
 ARGS_KWARGS_RE = r".*\((.*)\)"  # get brace content

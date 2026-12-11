@@ -30,6 +30,16 @@ def test_from_file(test_data_dir):
     assert len(list(nav.descendants)) == TREE_TOTAL - 1
 
 
+@pytest.mark.parametrize("bullet", ["-", "+"])
+def test_from_file_with_other_list_markers(test_data_dir, bullet: str):
+    """SUMMARY.md files with `-` / `+` lists (like the ones mknodes writes) parse too."""
+    nav_file = test_data_dir / "nav_tree/SUMMARY.md"
+    text = nav_file.read_text("utf-8").replace("* ", f"{bullet} ")
+    nav = mk.MkNav()
+    nav.parse.text(text, path=nav_file)
+    assert len(list(nav.descendants)) == TREE_TOTAL - 1
+
+
 def test_resolved_path():
     nav = mk.MkNav()
     subnav = nav.add_nav("subsection")
