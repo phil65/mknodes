@@ -2,7 +2,6 @@
 # ~30 ms) is only used inside functions.
 __lazy_modules__ = ["mknodes.info"]
 
-import pathlib
 from typing import Any, TYPE_CHECKING
 
 from mknodes.info import grifferegistry
@@ -64,14 +63,7 @@ class MkModulePage(mktemplatepage.MkTemplatePage):
             reexported=self.reexported,
             griffe_obj=griffe_obj,
         )
-        path = inspecthelpers.get_file(self.module)
-        url = self.ctx.metadata.repository_url
-        repo_path = self.ctx.metadata.repository_path
-        if path and path.is_relative_to(repo_path):
-            rel_path = pathlib.Path(path).relative_to(repo_path).as_posix()
-            variables["github_url"] = f"{url}blob/main/{rel_path}"
-        else:
-            variables["github_url"] = None
+        variables["github_url"] = self._source_url(inspecthelpers.get_file(self.module))
         return variables
 
 

@@ -1,8 +1,13 @@
-from typing import Any
+import pathlib
+from typing import TYPE_CHECKING, Any
 
 from mknodes.jinja.rendercache import TemplateRenderMixin
 from mknodes.pages import mkpage
 from mknodes.utils import log, resources
+
+
+if TYPE_CHECKING:
+    import os
 
 
 logger = log.get_logger(__name__)
@@ -45,6 +50,19 @@ class MkTemplatePage(TemplateRenderMixin, mkpage.MkPage):
     def extra_variables(self) -> dict[str, Any]:
         """Extra variables for the environment. Can be overridden by subclasses."""
         return {}
+
+    def _source_url(self, path: str | os.PathLike[str] | None) -> str | None:
+        """Return the URL of given source file in the repository (None if unknown).
+
+        Needs a repository URL and a file inside the repository folder.
+        """
+        url = self.ctx.metadata.repository_url
+        repo_path = self.ctx.metadata.repository_path
+        if not path or not url or not pathlib.Path(path).is_relative_to(repo_path):
+            return None
+        rel_path = pathlib.Path(path).relative_to(repo_path).as_posix()
+        branch = self.ctx.git.main_branch or "main"
+        return f"{url.rstrip('/')}/blob/{branch}/{rel_path}"
 
     def get_content(self) -> resources.NodeContent:
         """Render the template once: Markdown + resources of the created nodes."""

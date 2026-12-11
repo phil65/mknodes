@@ -2,8 +2,6 @@
 # ~30 ms) is only used inside methods.
 __lazy_modules__ = ["mknodes.info"]
 
-import pathlib
-
 from typing import Any
 
 from jinjarope import inspectfilters
@@ -95,14 +93,7 @@ class MkClassPage(mktemplatepage.MkTemplatePage):
             "subclasses": subclasses,
             "griffe_obj": griffe_obj,
         }
-        p = inspecthelpers.get_file(self.klass)
-        repo_path = self.ctx.metadata.repository_path
-        if p and p.is_relative_to(repo_path):
-            rel_path = pathlib.Path(p).relative_to(repo_path).as_posix()
-            klass_url = f"{self.ctx.metadata.repository_url}blob/main/{rel_path}"
-            variables["github_url"] = klass_url
-        else:
-            variables["github_url"] = None
+        variables["github_url"] = self._source_url(inspecthelpers.get_file(self.klass))
         return variables
 
 
