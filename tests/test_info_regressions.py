@@ -8,7 +8,14 @@ import pytest
 import mknodes as mk
 from mknodes.build import BuildOutput
 from mknodes.cli import richstate
-from mknodes.info import folderinfo, gitrepository, license as license_, linkprovider, packageinfo
+from mknodes.info import (
+    contexts,
+    folderinfo,
+    gitrepository,
+    license as license_,
+    linkprovider,
+    packageinfo,
+)
 from mknodes.info.pyproject import PyProject
 from mknodes.site import GeneratorSettings
 from mknodes.site.writers import MkDocsWriter
@@ -74,7 +81,21 @@ def test_unpublished_name_only_authors(tmp_path: pathlib.Path):
 def test_pyproject_without_build_system(tmp_path: pathlib.Path):
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
     build_system = PyProject(tmp_path / "pyproject.toml").build_system
-    assert build_system.build_backend == "setuptools.build_meta:__legacy__"
+    # pip / build use setuptools' legacy backend: that is setuptools.
+    assert build_system.identifier == "setuptools"
+
+
+def test_dev_env_setup_with_unknown_build_backend(tmp_path: pathlib.Path):
+    """A backend mknodes doesn't know has no URL: no "More information" link, no crash."""
+    text = '[project]\nname = "demo"\n[build-system]\nbuild-backend = "scikit_build_core.build"\n'
+    (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+    build_system = PyProject(tmp_path / "pyproject.toml").build_system
+    assert build_system.url == ""
+    ctx = contexts.ProjectContext(metadata=contexts.PackageContext(build_system=build_system))
+    node = mk.MkDevEnvSetup(repo_url="https://github.com/a/demo", context=ctx)
+    markdown = node.to_markdown()
+    assert "pip install scikit_build_core.build" in markdown
+    assert "More information" not in markdown
 
 
 def test_license_from_path(tmp_path: pathlib.Path):

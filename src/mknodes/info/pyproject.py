@@ -95,8 +95,10 @@ class PyProject(configfile.TomlFile):
         # No [build-system] / build-backend: pip / build use setuptools' legacy backend.
         build_system = self._data.get("build-system") or {}
         back_end = build_system.get("build-backend", "setuptools.build_meta:__legacy__")
+        # Match the backend module (`setuptools.build_meta:__legacy__` is setuptools).
+        module = back_end.partition(":")[0]
         for p in buildsystems.BUILD_SYSTEMS.values():
-            if p.build_backend == back_end:
+            if p.build_backend == module:
                 return p
         return buildsystems.BuildSystem(
             build_backend=back_end,

@@ -35,5 +35,7 @@ cd " ~ folder_name ) | MkCode(language="md") }}
 
 {{ ("pip install " ~ node.build_backend.identifier) | MkCode(language="bash") }}
 
+{% if node.build_backend.url %}
 {{ node.build_backend.url | MkLink("More information")}}
+{% endif %}
 """
