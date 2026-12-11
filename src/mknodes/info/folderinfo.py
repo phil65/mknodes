@@ -110,17 +110,25 @@ class FolderInfo:
         return projectlayout.normalize_name(self.distribution_name)
 
     @functools.cached_property
-    def module(self) -> types.ModuleType:
-        """Return the primary import package."""
+    def module(self) -> types.ModuleType | None:
+        """Return the primary import package (None if the project has none, e.g. docs only)."""
         if primary := self.layout.primary:
             return primary.import_module()
-        return importlib.import_module(self.package_name)
+        try:
+            return importlib.import_module(self.package_name)
+        except ModuleNotFoundError as e:
+            if e.name != self.package_name:
+                raise  # the package exists, one of its imports is missing
+            msg = "No import package found for %s (%s): no API docs"
+            logger.warning(msg, self.distribution_name, self.path)
+            return None
 
     @functools.cached_property
-    def griffe_module(self) -> griffe.Module | Alias:
+    def griffe_module(self) -> griffe.Module | Alias | None:
         """Return a griffe Module containing information about the module."""
         # Long-term ideally we would pull all information from here.
-        self.module  # noqa: B018  (makes a not installed package importable for griffe)
+        if self.module is None:  # (also makes a not installed package importable for griffe)
+            return None
         return grifferegistry.get_module(self.package_name)
 
     def __repr__(self) -> str:

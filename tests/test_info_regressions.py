@@ -241,3 +241,32 @@ def test_mkdocs_writer_keeps_string_theme_name(tmp_path: pathlib.Path):
     writer = MkDocsWriter(GeneratorSettings.load(tmp_path))
     cfg = writer.build_config(BuildOutput(), templates_dir="overrides")
     assert cfg["theme"] == {"name": "material", "custom_dir": "overrides"}
+
+
+def test_project_without_import_package(tmp_path: pathlib.Path, no_git_env: None):
+    """A project without Python package (docs only) gets a context, no API docs."""
+    from mknodes.site import defaultsite
+
+    text = '[project]\nname = "docs-only-project"\nversion = "1.0"\n'
+    (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+    _init_repo(tmp_path, "main")
+    info = folderinfo.FolderInfo(tmp_path)
+    assert info.module is None
+    context = info.context
+    assert context.module is None
+    assert context.griffe_module is None
+    nav = mk.MkNav(context=contexts.ProjectContext(metadata=context))
+    assert defaultsite.add_api_docs(nav) is None
+    assert not list(nav.descendants)
+
+
+def test_missing_dependency_of_package_is_not_hidden(tmp_path: pathlib.Path, no_git_env: None):
+    """Only a missing package means "no package": its broken imports still raise."""
+    text = '[project]\nname = "brokenpkg"\nversion = "1.0"\n'
+    (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+    package = tmp_path / "brokenpkg"
+    package.mkdir()
+    (package / "__init__.py").write_text("import not_installed_dep_xyz\n", encoding="utf-8")
+    _init_repo(tmp_path, "main")
+    with pytest.raises(ModuleNotFoundError):
+        folderinfo.FolderInfo(tmp_path).module  # noqa: B018

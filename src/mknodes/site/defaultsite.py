@@ -26,14 +26,17 @@ def add_index_page(nav: mk.MkNav) -> mk.MkPage:
     return page
 
 
-def add_api_docs(nav: mk.MkNav, section_name: str = "API") -> mk.MkNav | mk.MkDoc:
+def add_api_docs(nav: mk.MkNav, section_name: str = "API") -> mk.MkNav | mk.MkDoc | None:
     """Add API docs for the import packages of the project.
 
     One package: an API section for it. Several packages (like `agentpool`,
     `agentpool_config`, ...): an API section with one sub-section per package.
-    Packages which fail to import get skipped (with a warning).
+    Packages which fail to import get skipped (with a warning). Projects without
+    import package (docs only) get no API section (returns None).
     """
     names = nav.ctx.metadata.package_names
+    if not names and nav.ctx.metadata.module is None:
+        return None
     if len(names) <= 1:
         return nav.add_doc(section_name=section_name, recursive=True)
     api = nav.add_nav(section_name)
