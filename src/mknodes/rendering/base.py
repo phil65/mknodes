@@ -56,6 +56,15 @@ class Renderer:
     def __repr__(self) -> str:
         return f"{type(self).__name__}()"
 
+    def heading_anchor(self, text: str) -> str:
+        """Return the id the flavour's Markdown processor gives a heading with given text.
+
+        Default: the slug of Python-Markdown's `toc` extension (MkDocs / Zensical).
+        """
+        from markdown.extensions.toc import slugify
+
+        return slugify(text, "-")
+
     @classmethod
     def rule[R: Rule](cls, *node_types: type) -> Callable[[R], R]:
         """Decorator registering a render function for given node types."""

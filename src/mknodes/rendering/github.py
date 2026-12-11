@@ -8,6 +8,7 @@ file) render their default (Material) Markdown.
 __lazy_modules__ = ["griffe"]
 
 import html
+import re
 from typing import TYPE_CHECKING, Any
 import urllib.parse
 
@@ -52,6 +53,10 @@ class GithubRenderer(base.Renderer):
 
     name = "github"
     template_key = "github"
+
+    def heading_anchor(self, text: str) -> str:
+        """GitHub's heading ids: lowercase, punctuation removed, each space a `-`."""
+        return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
 
     def to_html(self, markdown: str, reqs: resources.Resources | None = None) -> str:
         from mknodes.rendering import html as html_render

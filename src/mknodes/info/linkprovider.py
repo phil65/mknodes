@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 import urllib.parse
 
 import griffe
-from jinjarope import textfilters
 
 from mknodes import paths
 from mknodes.info import packageregistry
@@ -293,7 +292,9 @@ class LinkProvider:
         if page is None:
             msg = "Need a parent page for MkHeader in order to link to it"
             raise RuntimeError(msg)
-        suffix = "#" + textfilters.slugify(header.get_text())
+        from mknodes import rendering
+
+        suffix = "#" + rendering.current().heading_anchor(header.get_text())
         return self.url_for_page(page) + suffix
 
     def get_link(

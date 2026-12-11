@@ -192,6 +192,29 @@ def test_url_for_string_targets(target: str, expected: str):
     assert mk.MkLink(target, "t").to_markdown() == f"[t]({expected})"
 
 
+@pytest.mark.parametrize(
+    ("flavor", "text", "anchor"),
+    [
+        ("material", "Hello World!", "hello-world"),
+        ("material", "foo_bar baz", "foo_bar-baz"),
+        ("material", "Über Größe", "uber-groe"),
+        ("github", "Hello World!", "hello-world"),
+        ("github", "Über Größe", "über-größe"),
+        ("github", "a.b  c", "ab--c"),
+    ],
+)
+def test_links_to_headers_use_the_heading_ids(flavor: str, text: str, anchor: str):
+    """Anchors match the ids Python-Markdown's toc (material) / GitHub give headings."""
+    from mknodes import rendering
+
+    nav = mk.MkNav()
+    page = nav.add_page("Page")
+    header = mk.MkHeader(text, parent=page)
+    with rendering.use(rendering.get_renderer(flavor)):
+        url = nav.ctx.links.url_for_header(header)
+    assert url.endswith(f"#{anchor}")
+
+
 def test_link_replacer_keeps_unknown_images():
     replacer = linkreplacer.LinkReplacer()
     replacer.mapping["known.md"].append("known.md")
