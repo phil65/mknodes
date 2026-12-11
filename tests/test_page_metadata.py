@@ -63,3 +63,16 @@ def test_overwriting_inherited_metadata():
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_front_matter_python_tags_are_not_executed(tmp_path):
+    """Page front matter is data: `!!python/...` tags must not run code."""
+    import yaml
+
+    from mknodes.pages import metadata
+
+    marker = tmp_path / "executed"
+    text = f"---\ntitle: !!python/object/apply:os.mkdir [{str(marker)!r}]\n---\n\nBody\n"
+    with pytest.raises(yaml.YAMLError):
+        metadata.Metadata.parse(text)
+    assert not marker.exists()

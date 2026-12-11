@@ -203,7 +203,8 @@ class Metadata(dict[str, Any]):
         dct: dict[str, Any] = {}
         if match := HEADER_RE.match(text):
             content = match[1]
-            dct = yamling.load_yaml(content) or {}
+            # Page text is data: a safe load, `!!python/...` tags must not run code.
+            dct = yamling.load_yaml(content, mode="safe") or {}
             text = text[match.span()[1] :]
         return cls(**dct), text
 
