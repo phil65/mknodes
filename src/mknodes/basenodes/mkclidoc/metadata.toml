@@ -41,7 +41,7 @@ Environment variable: `{{ param.envvar }}`
 
 {% endif %}
 {% if param.default %}
-{{ "Default:" | md_style(bold=True) }} {{ param.default }}
+{{ "Default:" | md_style(bold=True) }} {{ node.format_default(param.default) }}
 
 {% endif %}
 {% if param.is_flag %}

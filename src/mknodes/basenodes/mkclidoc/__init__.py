@@ -40,6 +40,17 @@ class MkCliDoc(mktemplate.MkTemplate):
         self.show_hidden = show_hidden
         self.show_subcommands = show_subcommands
 
+    @staticmethod
+    def format_default(value: Any) -> str:
+        """Return a default value for the docs: callables (computed defaults) as `(dynamic)`.
+
+        Args:
+            value: The default value of a parameter
+        """
+        if callable(value) and not isinstance(value, type):
+            return "(dynamic)"
+        return str(value)
+
     @property
     def info(self) -> clinspector.CommandInfo | None:
         import importlib

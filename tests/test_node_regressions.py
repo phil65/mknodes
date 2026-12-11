@@ -264,3 +264,16 @@ def test_cli_doc_hides_hidden_params_and_commands():
     markdown = mk.MkCliDoc(cli, show_subcommands=True, show_hidden=True).to_markdown()
     assert "--internal" in markdown
     assert "secret" in markdown
+
+
+def test_cli_doc_dynamic_default():
+    import click
+
+    @click.command()
+    @click.option("--now", default=lambda: "today", help="Date.")
+    def cmd(now):
+        """Command."""
+
+    markdown = mk.MkCliDoc(cmd).to_markdown()
+    assert "**Default:** (dynamic)" in markdown
+    assert "<function" not in markdown
