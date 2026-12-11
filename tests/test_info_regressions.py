@@ -215,6 +215,20 @@ def test_links_to_headers_use_the_heading_ids(flavor: str, text: str, anchor: st
     assert url.endswith(f"#{anchor}")
 
 
+def test_get_link_keeps_resolved_urls():
+    """`get_link` (the `get_link` filter) must not add `.md` to resolved URLs."""
+    nav = mk.MkNav()
+    page = nav.add_page("Page")
+    header = mk.MkHeader("Hello", parent=page)
+    links = nav.ctx.links
+    assert links.get_link(header, "T") == "[T](page/#hello)"
+    assert links.get_link("page#sec", "T") == "[T](page.md#sec)"
+    assert links.get_link("other.md#x", "T") == "[T](other.md#x)"
+    assert links.get_link("page", "T") == "[T](page.md)"
+    links.use_directory_urls = False
+    assert links.get_link(page, "T") == "[T](page.html)"
+
+
 def test_link_replacer_keeps_unknown_images():
     replacer = linkreplacer.LinkReplacer()
     replacer.mapping["known.md"].append("known.md")

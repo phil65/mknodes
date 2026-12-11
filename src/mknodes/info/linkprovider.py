@@ -56,19 +56,18 @@ def linked(identifier: str, title: str | None = None) -> str:
         identifier: Target url
         title: Title to show as label
     """
-    is_path = identifier.endswith((".md", "/"))
-    suffix = "" if helpers.is_url(identifier) or is_path else ".md"
-    return f"[{title or identifier}]({identifier}{suffix})"
+    url = identifier if helpers.is_url(identifier) else _page_path(identifier)
+    return f"[{title or identifier}]({url})"
 
 
 def _page_path(target: str) -> str:
     """Return the link for a page name / path: `page` -> `page.md`, `page#a` -> `page.md#a`.
 
-    Targets with a scheme (`mailto:`), anchors of the same page, folders and `.md` paths
-    are used as they are.
+    Targets with a scheme (`mailto:`), anchors of the same page, folders and `.md` /
+    `.html` paths are used as they are.
     """
     path, sep, anchor = target.partition("#")
-    if not path or path.endswith((".md", "/")) or urllib.parse.urlsplit(path).scheme:
+    if not path or path.endswith((".md", ".html", "/")) or urllib.parse.urlsplit(path).scheme:
         return target
     return f"{path}.md{sep}{anchor}"
 
