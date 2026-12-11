@@ -29,19 +29,24 @@ param_template = """
 {{ param.opt_str | MkHeader(level=3) }}
 
 {% if param.required %}
-"{{ "REQUIRED" | md_style(bold=True) }}"
+{{ "REQUIRED" | md_style(bold=True) }}
+
 {% endif %}
 {% if param.envvar %}
-Environment variable{{ param.envvar }}
+Environment variable: `{{ param.envvar }}`
+
 {% endif %}
 {% if param.multiple %}
 {{ "Multiple values allowed." | md_style(bold=True) }}
+
 {% endif %}
 {% if param.default %}
 {{ "Default:" | md_style(bold=True) }} {{ param.default }}
+
 {% endif %}
 {% if param.is_flag %}
 {{ "mdi:flag" | MkMaterialBadge("Flag") }}
+
 {% endif %}
 {% if param.help %}
 {{ param.help }}
@@ -52,11 +57,13 @@ command_template = """
 
 {{ info.description }}
 
-{{ info.usage | MkCode }}
+{{ info.usage | MkCode(language="text") }}
 
 {% for param in info.params %}
+{% if show_hidden or not param.hidden %}
 {{ "fragments/param_template" | render_template(param=param) }}
 
+{% endif %}
 {% endfor %}
 
 """
@@ -64,10 +71,12 @@ command_template = """
 [output.markdown]
 template = """
 {% if node.info %}
-{{ "fragments/command_template" | render_template(info=node.info) }}
+{{ "fragments/command_template" | render_template(info=node.info, show_hidden=node.show_hidden) }}
 {% if node.show_subcommands %}
 {% for sub_info in node.info.subcommands.values() %}
-{{ "fragments/command_template" | render_template(info=sub_info) }}
+{% if node.show_hidden or not sub_info.hidden %}
+{{ "fragments/command_template" | render_template(info=sub_info, show_hidden=node.show_hidden) }}
+{% endif %}
 {% endfor %}
 {% endif %}
 {% endif %}

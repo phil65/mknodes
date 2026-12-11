@@ -226,3 +226,41 @@ def test_definition_list_append_keeps_the_item():
     named = mk.MkDefinitionList(data={"1": "one"})
     named.append("two")
     assert len(named.get_items()) == 2  # noqa: PLR2004
+
+
+def _click_cli():
+    import click
+
+    @click.group()
+    def cli():
+        """Tool."""
+
+    @cli.command()
+    @click.option("--token", required=True, envvar="TOOL_TOKEN", help="The token.")
+    @click.option("--internal", hidden=True, help="Hidden option.")
+    def run(token, internal):
+        """Run it."""
+
+    @cli.command(hidden=True)
+    def secret():
+        """Hidden command."""
+
+    return cli
+
+
+def test_cli_doc_param_details():
+    markdown = mk.MkCliDoc(_click_cli(), prog_name="run").to_markdown()
+    assert "**REQUIRED**" in markdown
+    assert '"**REQUIRED**"' not in markdown
+    assert "Environment variable: `TOOL_TOKEN`" in markdown
+
+
+def test_cli_doc_hides_hidden_params_and_commands():
+    cli = _click_cli()
+    markdown = mk.MkCliDoc(cli, show_subcommands=True).to_markdown()
+    assert "--token" in markdown
+    assert "--internal" not in markdown
+    assert "secret" not in markdown
+    markdown = mk.MkCliDoc(cli, show_subcommands=True, show_hidden=True).to_markdown()
+    assert "--internal" in markdown
+    assert "secret" in markdown
