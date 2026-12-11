@@ -175,6 +175,23 @@ def test_links_to_index_pages():
     assert links.url_for_page(index) == "https://example.org/docs/Section/index.html"
 
 
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("page", "page.md"),
+        ("page.md", "page.md"),
+        ("sub/page.md#section", "sub/page.md#section"),
+        ("page#section", "page.md#section"),
+        ("#section", "#section"),
+        ("folder/", "folder/"),
+        ("mailto:me@example.org", "mailto:me@example.org"),
+    ],
+)
+def test_url_for_string_targets(target: str, expected: str):
+    assert linkprovider.LinkProvider().get_url(target) == expected
+    assert mk.MkLink(target, "t").to_markdown() == f"[t]({expected})"
+
+
 def test_link_replacer_keeps_unknown_images():
     replacer = linkreplacer.LinkReplacer()
     replacer.mapping["known.md"].append("known.md")

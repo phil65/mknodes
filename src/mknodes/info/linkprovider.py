@@ -8,6 +8,7 @@ import posixpath
 import sys
 import types
 from typing import TYPE_CHECKING
+import urllib.parse
 
 import griffe
 from jinjarope import textfilters
@@ -59,6 +60,18 @@ def linked(identifier: str, title: str | None = None) -> str:
     is_path = identifier.endswith((".md", "/"))
     suffix = "" if helpers.is_url(identifier) or is_path else ".md"
     return f"[{title or identifier}]({identifier}{suffix})"
+
+
+def _page_path(target: str) -> str:
+    """Return the link for a page name / path: `page` -> `page.md`, `page#a` -> `page.md#a`.
+
+    Targets with a scheme (`mailto:`), anchors of the same page, folders and `.md` paths
+    are used as they are.
+    """
+    path, sep, anchor = target.partition("#")
+    if not path or path.endswith((".md", "/")) or urllib.parse.urlsplit(path).scheme:
+        return target
+    return f"{path}.md{sep}{anchor}"
 
 
 class LinkProvider:
@@ -337,7 +350,7 @@ class LinkProvider:
                 msg = f"Cannot get link for {node!r}"
                 raise TypeError(msg)
             case str() if target:
-                return f"{target}.md"
+                return _page_path(target)
             case _:
                 raise TypeError(target)
 
