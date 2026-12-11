@@ -259,6 +259,8 @@ class MkPage(mkcontainer.MkContainer):
             file_content = path.read_text("utf-8")
         data, text = metadata.Metadata.parse(file_content)
         data.update(kwargs)
+        if title is not None:  # an explicit title wins over the front matter
+            data["title"] = title
         page = cls(path=path.name, content=text, title=title, parent=parent)
         page.metadata.update(data)
         return page

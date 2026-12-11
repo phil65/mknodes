@@ -136,3 +136,13 @@ def test_created_metadata_without_user_code_stays_empty():
     exec("def wrapper():\n    return cmd()", typer_ns)
     page = typer_ns["wrapper"]()  # type: ignore[operator]
     assert page.metadata.get("created") is None
+
+
+def test_from_file_explicit_title_wins_over_front_matter(tmp_path):
+    """`[Nav title](page.md)` in a SUMMARY.md names the page, like in MkDocs."""
+    file = tmp_path / "page.md"
+    file.write_text("---\ntitle: Front matter\nicon: mdi:x\n---\n\nBody\n", encoding="utf-8")
+    page = mk.MkPage.from_file(file, title="Explicit")
+    assert page.metadata.title == "Explicit"
+    assert page.metadata.icon == "mdi:x"
+    assert mk.MkPage.from_file(file).metadata.title == "Front matter"
