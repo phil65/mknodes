@@ -53,6 +53,16 @@ _INFRASTRUCTURE_PACKAGES = frozenset({
 })
 
 
+# Entry points of mknodes (site generator, CLI): nodes they create (root nav, default
+# website) have no user code creating them; frames above them are the caller of the
+# generator (typer's command wrapper, a script), not the code which built the page.
+_BOUNDARY_PACKAGES = ("mknodes.cli", "mknodes.site")
+
+
+def _is_boundary_module(module: str) -> bool:
+    return any(module == p or module.startswith(f"{p}.") for p in _BOUNDARY_PACKAGES)
+
+
 def _is_internal_module(module: str) -> bool:
     # The manual (mknodes' own docs) is user code.
     if module.startswith("mknodes.manual"):
@@ -66,14 +76,18 @@ def get_creation_info(frame: types.FrameType | None) -> dict[str, Any] | None:
     """Return location info of the user code which caused the creation of a node.
 
     Walks up the stack from the caller of given frame, skipping frames of mknodes
-    itself and of event loop / thread machinery.
+    itself and of event loop / thread machinery. Returns None if the walk reaches the
+    site generator or the CLI first (the node was created by mknodes itself).
 
     Args:
         frame: The frame of the constructor (usually `inspect.currentframe()`)
     """
     frame = frame.f_back if frame else None
     while frame:
-        if not _is_internal_module(frame.f_globals.get("__name__") or ""):
+        module = frame.f_globals.get("__name__") or ""
+        if _is_boundary_module(module):
+            return None
+        if not _is_internal_module(module):
             return _frame_info(frame)
         frame = frame.f_back
     return None

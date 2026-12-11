@@ -124,3 +124,15 @@ def test_created_metadata_of_routed_page():
     created = page.metadata["created"]
     assert created["source_filename"] == __file__
     assert created["source_function"].endswith("routed")
+
+
+def test_created_metadata_without_user_code_stays_empty():
+    """Pages created by mknodes itself (default site) don't point into the CLI's caller."""
+    # The site generator / CLI (mknodes.site / mknodes.cli) called by typer: no user
+    # code created the page, so the frame of typer's wrapper must not be reported.
+    cli_ns: dict[str, object] = {"__name__": "mknodes.cli.site", "mk": mk}
+    exec("def cli_command():\n    return mk.MkPage('Default')", cli_ns)
+    typer_ns: dict[str, object] = {"__name__": "typer.main", "cmd": cli_ns["cli_command"]}
+    exec("def wrapper():\n    return cmd()", typer_ns)
+    page = typer_ns["wrapper"]()  # type: ignore[operator]
+    assert page.metadata.get("created") is None
