@@ -9,7 +9,6 @@ from mknodes.utils import log, resources
 from anyio import functools as anyio_functools
 
 if TYPE_CHECKING:
-    from tokonomics import ModelName
     from upath import UPath
     import os
     from collections.abc import Sequence
@@ -41,7 +40,7 @@ class MkLlm(mktext.MkText):
         self,
         user_prompt: str,
         system_prompt: str | None = None,
-        model: str | ModelName = "openai:gpt-6-luna",
+        model: str = "openai:gpt-6-luna",
         context: str | None = None,
         extra_files: Sequence[str | os.PathLike[str]] | None = None,
         **kwargs: Any,
