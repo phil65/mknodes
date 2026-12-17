@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from mknodes import rendering
 from mknodes.basenodes import mkcontainer, mknode, mktabs, mktext
@@ -15,7 +15,7 @@ logger = log.get_logger(__name__)
 class MkTabContainer(mkcontainer.MkContainer):
     """Base class for nodes containing tabs."""
 
-    Tab: type[mktabs.MkTab | mktabs.MkTabBlock]
+    Tab: ClassVar[type[mktabs.MkTab]] = mktabs.MkTab
     ICON = "material/tab"
 
     def __init__(
@@ -23,6 +23,7 @@ class MkTabContainer(mkcontainer.MkContainer):
         tabs: Mapping[str, str | mknode.MkNode | list[Any]] | list[mktabs.MkTab] | None = None,
         *,
         select_tab: int | str | None = None,
+        block: bool | None = None,
         **kwargs: Any,
     ) -> None:
         """Constructor.
@@ -30,31 +31,50 @@ class MkTabContainer(mkcontainer.MkContainer):
         Args:
             tabs: Tab data
             select_tab: Tab which should be selected initially
+            block: Render using `pymdownx.blocks.tab` (`///`) syntax in Material flavour
+                   (None follows `MaterialRenderer.blocks`)
             kwargs: Keyword arguments passed to parent
         """
         match tabs:
             case None:
-                items: Sequence[mktabs.MkTab | mktabs.MkTabBlock] = []
+                items: Sequence[mktabs.MkTab] = []
             case list():
                 items = tabs
             case _:
                 items = [self.Tab(title=k, content=v) for k, v in tabs.items()]
         self.select_tab: int | str | None = select_tab
+        self.block = block
         super().__init__(content=list(items), **kwargs)
         self.block_separator = "\n"
 
-    def get_items(self) -> list[mktabs.MkTab | mktabs.MkTabBlock]:  # type: ignore[override]
+    @property
+    def uses_block_syntax(self) -> bool:
+        """Whether Material rendering uses `pymdownx.blocks.tab` (`///`) syntax."""
+        if self.block is not None:
+            return self.block
+        r = rendering.current()
+        return isinstance(r, rendering.MaterialRenderer) and r.blocks
+
+    def _build_node_resources(self) -> resources.Resources:
+        reqs = super()._build_node_resources()
+        if self.uses_block_syntax:
+            for ext in ("pymdownx.tabbed", "pymdownx.superfences"):
+                reqs.markdown_extensions.pop(ext, None)
+            reqs.markdown_extensions["pymdownx.blocks.tab"] = {}
+        return reqs
+
+    def get_items(self) -> list[mktabs.MkTab]:  # type: ignore[override]
         """Return the list of tab items."""
         return self._items  # type: ignore[return-value]
 
-    def __getitem__(self, item: int | str) -> mktabs.MkTab | mktabs.MkTabBlock:
+    def __getitem__(self, item: int | str) -> mktabs.MkTab:
         items = self.get_items()
         return items[item if isinstance(item, int) else self._get_tab_pos(item)]
 
-    def __contains__(self, tab: str | mktabs.MkTab | mktabs.MkTabBlock) -> bool:
+    def __contains__(self, tab: str | mktabs.MkTab) -> bool:
         items = self.get_items()
         match tab:
-            case mktabs.MkTab() | mktabs.MkTabBlock():
+            case mktabs.MkTab():
                 return tab in items
             case str():
                 return any(i.title == tab for i in items)
@@ -67,7 +87,7 @@ class MkTabContainer(mkcontainer.MkContainer):
         content: str | mknode.MkNode | list[str] | list[mknode.MkNode],
         *,
         select: bool = False,
-    ) -> mktabs.MkTab | mktabs.MkTabBlock:
+    ) -> mktabs.MkTab:
         """Append a tab to existing ones.
 
         Args:
@@ -100,11 +120,12 @@ class MkTabContainer(mkcontainer.MkContainer):
         match value:
             case str():
                 item = mktext.MkText(value)
-                tab = self.Tab(title=index, content=item)
-            case mktabs.MkTab() | mktabs.MkTabBlock():
+                tab = self.Tab(title=index, content=item, parent=self)
+            case mktabs.MkTab():
                 tab = value
+                tab.parent = self
             case mknode.MkNode():
-                tab = self.Tab(title=index, content=value)
+                tab = self.Tab(title=index, content=value, parent=self)
         items = self.get_items()
         if index in self:
             pos = self._get_tab_pos(index)
