@@ -36,7 +36,7 @@ class Renderer:
     """Renders nodes as Markdown of one flavour.
 
     Subclass it for a new flavour and register rules with the `rule` decorator.
-    Rule lookup walks the node class hierarchy: a rule for `MkBlock` also renders
+    Rule lookup walks the node class hierarchy: a rule for `MkAdmonition` also renders
     `MkDetailsBlock`, unless a class in between renders itself (defines
     `get_content` / `to_md_unprocessed`) and has no rule of its own.
     Rules of parent renderer classes are inherited.
@@ -206,6 +206,20 @@ class MaterialRenderer(Renderer):
     """Material for MkDocs flavour (the default): nodes render themselves."""
 
     name = "material"
+
+    def __init__(self, *, blocks: bool = False) -> None:
+        """Constructor.
+
+        Args:
+            blocks: Render admonitions, collapsible details and tabs using
+                    `pymdownx.blocks` (`///`) syntax instead of indented syntax.
+        """
+        self.blocks = blocks
+
+    def __repr__(self) -> str:
+        if self.blocks:
+            return f"{type(self).__name__}(blocks={self.blocks})"
+        return f"{type(self).__name__}()"
 
 
 _current: contextvars.ContextVar[Renderer] = contextvars.ContextVar(

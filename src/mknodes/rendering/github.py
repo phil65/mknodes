@@ -244,12 +244,6 @@ def render_compact_admonition(node: mk.MkCompactAdmonition, r: base.Renderer) ->
     return alert(node.typ or "note", text)
 
 
-@GithubRenderer.rule(mk.MkDetailsBlock)
-def render_details_block(node: mk.MkDetailsBlock, r: base.Renderer) -> str:
-    text = r.render_children(node.get_items())
-    return details(node.title or node.typ.capitalize(), text, open_=bool(node.expanded))
-
-
 @GithubRenderer.rule(mk.MkBlock)
 def render_block(node: mk.MkBlock, r: base.Renderer) -> str:
     """Unknown PyMdown blocks: keep the content, drop the block."""
@@ -328,8 +322,8 @@ def render_badge(node: mk.MkBadge, r: base.Renderer) -> str:
     return f"[{image}]({target})" if (target := node.get_url()) else image
 
 
-@GithubRenderer.rule(mk.MkTab, mk.MkTabBlock)
-def render_tab(node: mk.MkTab | mk.MkTabBlock, r: base.Renderer) -> str:
+@GithubRenderer.rule(mk.MkTab)
+def render_tab(node: mk.MkTab, r: base.Renderer) -> str:
     text = r.render_children(node.get_items())
     return details(node.title, text, open_=bool(node.select))
 

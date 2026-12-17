@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, Any
 
-from mknodes.basenodes import mkblock
+from mknodes.basenodes import mkadmonition
 from mknodes.utils import log, reprhelpers, resources
 
 
@@ -12,8 +12,11 @@ if TYPE_CHECKING:
 logger = log.get_logger(__name__)
 
 
-class MkDetailsBlock(mkblock.MkBlock):
-    """Pymdownx-based details box."""
+class MkDetailsBlock(mkadmonition.MkAdmonition):
+    """Collapsible admonition rendered with `pymdownx.blocks.details` syntax.
+
+    Equivalent to `MkAdmonition(..., collapsible=True, block=True)`.
+    """
 
     ICON = "octicons/info-16"
     REQUIRED_EXTENSIONS = [resources.Extension("pymdownx.blocks.details")]
@@ -21,9 +24,9 @@ class MkDetailsBlock(mkblock.MkBlock):
 
     def __init__(
         self,
-        content: str | list | mk.MkNode | None = None,
+        content: str | list[Any] | mk.MkNode | None = None,
         *,
-        typ: datatypes.AdmonitionTypeStr = "info",
+        typ: datatypes.AdmonitionTypeStr | str = "info",
         expanded: bool | None = None,
         title: str | None = None,
         **kwargs: Any,
@@ -38,10 +41,12 @@ class MkDetailsBlock(mkblock.MkBlock):
             kwargs: Keyword arguments passed to parent
         """
         super().__init__(
-            "details",
             content=content or [],
-            argument=title or "",
-            attributes=dict(type=typ, open=expanded),
+            typ=typ,
+            title=title,
+            collapsible=True,
+            expanded=bool(expanded),
+            block=True,
             **kwargs,
         )
 
@@ -60,30 +65,6 @@ class MkDetailsBlock(mkblock.MkBlock):
             expanded=self.expanded,
             _filter_empty=True,
         )
-
-    @property
-    def title(self) -> str:
-        return self.argument
-
-    @title.setter
-    def title(self, value: str) -> None:
-        self.argument = value
-
-    @property
-    def typ(self) -> datatypes.AdmonitionTypeStr:
-        return self.attributes["type"]
-
-    @typ.setter
-    def typ(self, value: datatypes.AdmonitionTypeStr) -> None:
-        self.attributes["type"] = value
-
-    @property
-    def expanded(self) -> bool:
-        return self.attributes["open"]
-
-    @expanded.setter
-    def expanded(self, value: bool) -> None:
-        self.attributes["open"] = value
 
 
 if __name__ == "__main__":
