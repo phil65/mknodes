@@ -137,10 +137,9 @@ docs = [
 lint = [
   # Only add below (Copier)
   # Project-specific: mknodes is type-checked with mypy (ty: not yet, see AGENTS.md).
-  "mypy",  # Pinned on purpose: CI, pre-commit and editors all run exactly these versions.
-  # Bump them here (template) and roll out via `copier update`.
-  "ruff==0.17.6",
-  "ty==0.0.110",
+  "mypy",
+  "ruff",
+  "ty",
   "types-Markdown",
   "types-python-dateutil",
   "types-pyyaml>=6.0.12.20250915",
