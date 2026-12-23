@@ -2,7 +2,7 @@
 
 [project]
 name = "mknodes"
-version = "6.2.1"
+version = "6.2.2"
 description = "Build Markdown documentation in Python from composable, project-aware nodes."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -94,7 +94,7 @@ mknodes = "mknodes.jinja:setup_env"
 
 [project.optional-dependencies]
 # Flavour-aware `to_html()`: comrak for GitHub / mdBook, markdown-it-py + MyST plugins for MyST.
-html = ["markdown-it-py>=4", "mdit-py-plugins>=0.5", "mkconvert[comrak]>=2.2.0"]
+html = ["markdown-it-py>=4", "mdit-py-plugins>=0.5", "mkconvert>=4.0.0"]
 llm = ["agentpool>=2.10"]
 # Tracing for the CLI (sent with a LOGFIRE_TOKEN). Optional: an installed logfire is imported by
 # pydantic's plugin hook in every process. 6.x: older versions lack otel caps.
@@ -137,8 +137,7 @@ docs = [
 lint = [
   # Only add below (Copier)
   # Project-specific: mknodes is type-checked with mypy (ty: not yet, see AGENTS.md).
-  "mypy",  # Pinned on purpose: CI, pre-commit and editors all run exactly these versions.
-  # Bump them here (template) and roll out via `copier update`.
+  "mypy",
   "ruff",
   "ty",
   "types-Markdown",

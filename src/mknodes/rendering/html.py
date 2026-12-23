@@ -73,14 +73,11 @@ def python_markdown(markdown: str, reqs: resources.Resources | None = None) -> s
 def comrak(markdown: str, reqs: resources.Resources | None = None, flavor: str = "github") -> str:
     """Render GitHub flavoured Markdown (alerts, footnotes, raw HTML) with comrak."""
     try:
-        from mkconvert import ComrakParser, MarkdownOptions
+        from mkconvert import MarkdownOptions, to_html
     except ImportError:
         return fallback_note(flavor, "mkconvert") + python_markdown(markdown, reqs)
-    if not ComrakParser.is_available():
-        return fallback_note(flavor, "comrak") + python_markdown(markdown, reqs)
     options = MarkdownOptions.gfm(alerts=True, footnotes=True, raw_html=True, heading_ids=True)
-    parser = ComrakParser(options)
-    return parser.convert(markdown)
+    return to_html(markdown, options=options, parser="comrak")
 
 
 def myst(markdown: str, reqs: resources.Resources | None = None) -> str:

@@ -1,5 +1,7 @@
 """Flavour-aware `MkNode.to_html()` (the "Html" tab of node examples)."""
 
+import sys
+
 import pytest
 
 import mknodes as mk
@@ -66,10 +68,8 @@ def test_myst_code_block_with_caption():
     assert "{code-block}" not in html
 
 
-def test_github_fallback_without_comrak(monkeypatch: pytest.MonkeyPatch):
-    from mkconvert import ComrakParser
-
-    monkeypatch.setattr(ComrakParser, "is_available", classmethod(lambda cls: False))
+def test_github_fallback_without_mkconvert(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setitem(sys.modules, "mkconvert", None)
     html = html_render.comrak("Text", flavor="github")
-    assert html.startswith("<!-- github flavour: comrak not installed")
+    assert html.startswith("<!-- github flavour: mkconvert not installed")
     assert "<p>Text</p>" in html
