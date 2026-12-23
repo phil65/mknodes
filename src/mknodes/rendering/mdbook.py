@@ -139,12 +139,3 @@ def render_compact_admonition(node: mk.MkCompactAdmonition, r: base.Renderer) ->
     if isinstance(text, mk.MkNode):
         text = (r.render_child(text)).markdown
     return admonish(node.typ or "note", text)
-
-
-@MdbookRenderer.rule(mk.MkDetailsBlock)
-def render_details_block(node: mk.MkDetailsBlock, r: base.Renderer) -> str:
-    if not _uses_admonish(r):
-        return github.render_details_block(node, r)
-    text = r.render_children(node.get_items())
-    title = node.title or node.typ.capitalize()
-    return admonish(node.typ, text, title, collapsible=True)

@@ -14,61 +14,6 @@ if TYPE_CHECKING:
 logger = log.get_logger(__name__)
 
 
-class MkTabBlock(mkblock.MkBlock):
-    """Node representing a single tab (new block style)."""
-
-    ICON = "material/tab"
-    REQUIRED_EXTENSIONS = [resources.Extension("pymdownx.blocks.tab")]
-
-    def __init__(
-        self,
-        content: str | mknode.MkNode | list[Any] | None = None,
-        title: str = "",
-        *,
-        new: bool | None = None,
-        select: bool | None = None,
-        **kwargs: Any,
-    ) -> None:
-        """Constructor.
-
-        Args:
-            title: Tab title
-            content: Tab content
-            new: Whether tab should start a new tab bloock
-            select: Whether tab should be initially selected
-            kwargs: Keyword arguments passed to parent
-        """
-        super().__init__("tab", content=content or [], argument=title, **kwargs)
-        if new is not None:
-            self.new = new
-        if select is not None:
-            self.select = select
-
-    @property
-    def title(self) -> str:
-        return self.argument
-
-    @title.setter
-    def title(self, value: str) -> None:
-        self.argument = value
-
-    @property
-    def new(self) -> bool:
-        return self.attributes.get("new", False)
-
-    @new.setter
-    def new(self, value: bool) -> None:
-        self.attributes["new"] = value
-
-    @property
-    def select(self) -> bool:
-        return self.attributes.get("select", False)
-
-    @select.setter
-    def select(self, value: bool) -> None:
-        self.attributes["select"] = value
-
-
 class MkTab(mkcontainer.MkContainer):
     """Node representing a single tab."""
 
@@ -84,23 +29,46 @@ class MkTab(mkcontainer.MkContainer):
         new: bool = False,
         select: bool = False,
         attrs: dict[str, Any] | None = None,
+        block: bool | None = None,
         **kwargs: Any,
     ) -> None:
         """Constructor.
 
         Args:
-            title: Tab title
             content: Tab content
-            new: Whether tab should start a new tab bloock
+            title: Tab title
+            new: Whether tab should start a new tab block
             select: Whether tab should be initially selected
             attrs: Additional attributes for the tab
+            block: Render using `pymdownx.blocks.tab` (`///`) syntax in Material flavour
+                   (None inherits from parent `MkTabContainer` or `MaterialRenderer.blocks`)
             kwargs: Keyword arguments passed to parent
         """
         self.title = title
         self.select = select
         self.new = new
         self.attrs = attrs
+        self.block = block
         super().__init__(content=content, **kwargs)
+
+    @property
+    def uses_block_syntax(self) -> bool:
+        """Whether Material rendering uses `pymdownx.blocks.tab` (`///`) syntax."""
+        if self.block is not None:
+            return self.block
+        from mknodes.basenodes import mktabcontainer
+
+        if isinstance(self.parent, mktabcontainer.MkTabContainer) and self.parent.block is not None:
+            return self.parent.block
+        r = rendering.current()
+        return isinstance(r, rendering.MaterialRenderer) and r.blocks
+
+    def _build_node_resources(self) -> resources.Resources:
+        reqs = super()._build_node_resources()
+        if self.uses_block_syntax:
+            reqs.markdown_extensions.pop("pymdownx.tabbed", None)
+            reqs.markdown_extensions["pymdownx.blocks.tab"] = {}
+        return reqs
 
     def __repr__(self) -> str:
         content: str | list[str]
@@ -116,6 +84,7 @@ class MkTab(mkcontainer.MkContainer):
             select=self.select,
             new=self.new,
             attrs=self.attrs,
+            block=self.block if type(self) is MkTab else None,
             _filter_empty=True,
             _filter_false=True,
         )
@@ -133,20 +102,32 @@ class MkTab(mkcontainer.MkContainer):
         child_contents = [renderer.render_child(item) for item in items]
         child_markdowns = [content.markdown for content in child_contents]
 
-        text = "\n\n".join(child_markdowns)
-        text = text.rstrip("\n")
+        text = "\n\n".join(child_markdowns).rstrip("\n")
         if self.annotations:
-            annotates = str(self.annotations)
-            text = f"{text}\n{{ .annotate }}\n\n{annotates}"
-        text = textwrap.indent(text, prefix="    ")
-        if self.new:
-            mark = "!"
-        elif self.select:
-            mark = "+"
+            # Inside the tab: a list between two tabs would split the tab group.
+            text = f"{text}\n{{ .annotate }}\n\n{self.annotations}"
+        if self.uses_block_syntax:
+            block_attrs: dict[str, Any] = {}
+            if self.new:
+                block_attrs["new"] = True
+            if self.select:
+                block_attrs["select"] = True
+            md = mkblock.format_block(
+                "tab",
+                text,
+                argument=self.title,
+                attributes=block_attrs,
+            )
         else:
-            mark = ""
-        lines = [f'==={mark} "{self.title}"', text]
-        md = "\n".join(lines) + "\n"
+            text = textwrap.indent(text, prefix="    ")
+            if self.new:
+                mark = "!"
+            elif self.select:
+                mark = "+"
+            else:
+                mark = ""
+            lines = [f'==={mark} "{self.title}"', text]
+            md = "\n".join(lines) + "\n"
 
         # Aggregate resources
         aggregated = self._build_node_resources()
@@ -158,6 +139,45 @@ class MkTab(mkcontainer.MkContainer):
     def to_md_unprocessed(self) -> str:
         content = self.get_content()
         return content.markdown
+
+
+class MkTabBlock(MkTab):
+    """Node representing a single tab using `pymdownx.blocks.tab` syntax.
+
+    Equivalent to `MkTab(..., block=True)`.
+    """
+
+    REQUIRED_EXTENSIONS = [resources.Extension("pymdownx.blocks.tab")]
+
+    def __init__(
+        self,
+        content: str | mknode.MkNode | list[Any] | None = None,
+        title: str = "",
+        *,
+        new: bool | None = None,
+        select: bool | None = None,
+        attrs: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Constructor.
+
+        Args:
+            content: Tab content
+            title: Tab title
+            new: Whether tab should start a new tab block
+            select: Whether tab should be initially selected
+            attrs: Additional attributes for the tab
+            kwargs: Keyword arguments passed to parent
+        """
+        super().__init__(
+            content=content or [],
+            title=title,
+            new=bool(new),
+            select=bool(select),
+            attrs=attrs,
+            block=True,
+            **kwargs,
+        )
 
 
 if __name__ == "__main__":

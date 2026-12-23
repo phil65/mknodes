@@ -3,7 +3,7 @@ import textwrap
 from typing import Any, Literal, TYPE_CHECKING
 
 from mknodes import rendering
-from mknodes.basenodes import mkcontainer, mknode
+from mknodes.basenodes import mkblock, mkcontainer, mknode
 from mknodes.utils import log, resources
 
 if TYPE_CHECKING:
@@ -34,6 +34,7 @@ class MkAdmonition(mkcontainer.MkContainer):
         collapsible: bool = False,
         expanded: bool = False,
         inline: Literal["left", "right"] | None = None,
+        block: bool | None = None,
         **kwargs: Any,
     ) -> None:
         """Constructor.
@@ -42,9 +43,11 @@ class MkAdmonition(mkcontainer.MkContainer):
             content: Admonition content
             typ: Admonition type
             title: Optional Admonition title
-            collapsible: Whether Admontion can get collapsed by user
+            collapsible: Whether Admonition can get collapsed by user
             expanded: Initial state if collapsible is set
             inline: Whether admonition should rendered as inline block
+            block: Render using `pymdownx.blocks` (`///`) syntax in Material flavour
+                   (None follows `MaterialRenderer.blocks`)
             kwargs: Keyword arguments passed to parent
         """
         self.typ = typ
@@ -52,7 +55,27 @@ class MkAdmonition(mkcontainer.MkContainer):
         self.collapsible = collapsible
         self.inline = inline
         self.expanded = expanded
+        self.block = block
         super().__init__(content=content, **kwargs)
+
+    @property
+    def uses_block_syntax(self) -> bool:
+        """Whether Material rendering uses `pymdownx.blocks` (`///`) syntax."""
+        if self.block is not None:
+            return self.block
+        r = rendering.current()
+        return isinstance(r, rendering.MaterialRenderer) and r.blocks
+
+    def _build_node_resources(self) -> resources.Resources:
+        reqs = super()._build_node_resources()
+        if self.uses_block_syntax:
+            for ext in ("admonition", "pymdownx.details", "pymdownx.superfences"):
+                reqs.markdown_extensions.pop(ext, None)
+            ext_name = (
+                "pymdownx.blocks.details" if self.collapsible else "pymdownx.blocks.admonition"
+            )
+            reqs.markdown_extensions[ext_name] = {}
+        return reqs
 
     def attach_annotations(self, text: str) -> str:
         # we deal with attaching annotations ourselves.
@@ -87,9 +110,32 @@ class MkAdmonition(mkcontainer.MkContainer):
         child_markdowns = [content.markdown for content in child_contents]
 
         text = "\n".join(child_markdowns)
-        indented = textwrap.indent(text, "    ")
-        annotations = f"\n{self.annotations}\n" if self.annotations else ""
-        md = f"{self.title_line}\n{indented}\n{annotations}"
+        if self.uses_block_syntax:
+            block_name = "details" if self.collapsible else "admonition"
+            attrs: dict[str, Any] = {"type": self.typ}
+            if self.collapsible and self.expanded:
+                attrs["open"] = True
+            classes: list[str] = []
+            if self.annotations:
+                classes.append("annotate")
+            if self.inline == "left":
+                classes.append("inline")
+            elif self.inline == "right":
+                classes.append("inline end")
+            if classes:
+                attrs["attrs"] = f"{{class: {' '.join(classes)}}}"
+            md = mkblock.format_block(
+                block_name,
+                text,
+                argument=self.title,
+                attributes=attrs,
+            )
+            if self.annotations:
+                md += f"\n{self.annotations}\n"
+        else:
+            indented = textwrap.indent(text, "    ")
+            annotations = f"\n{self.annotations}\n" if self.annotations else ""
+            md = f"{self.title_line}\n{indented}\n{annotations}"
 
         # Aggregate resources
         aggregated = self._build_node_resources()

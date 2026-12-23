@@ -284,15 +284,8 @@ def render_compact_admonition(node: mk.MkCompactAdmonition, r: base.Renderer) ->
     return admonition(node.typ or "note", text)
 
 
-@MystRenderer.rule(mk.MkDetailsBlock)
-def render_details_block(node: mk.MkDetailsBlock, r: base.Renderer) -> str:
-    text = r.render_children(node.get_items())
-    title = node.title or node.typ.capitalize()
-    return dropdown(title, text, node.typ, open_=bool(node.expanded))
-
-
-@MystRenderer.rule(mk.MkTab, mk.MkTabBlock)
-def render_tab(node: mk.MkTab | mk.MkTabBlock, r: base.Renderer) -> str:
+@MystRenderer.rule(mk.MkTab)
+def render_tab(node: mk.MkTab, r: base.Renderer) -> str:
     """A single tab outside a tab container: a dropdown."""
     text = r.render_children(node.get_items())
     return dropdown(node.title, text, open_=bool(node.select))

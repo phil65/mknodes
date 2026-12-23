@@ -18,13 +18,13 @@ jinja = """
 
 [output.markdown]
 template = """
-{{ node.fence_boundary }} details{% if node.argument %}" | " ~ {{ node.argument }}{% endif %}
+/// details{% if node.title %} | {{ node.title }}{% endif %}
 
     type: {{ node.typ }}
 {% if node.expanded %}    open: True
 {% endif %}
 
 {{ node.get_items() | join }}
-{{ node.fence_boundary }}
+///
 
 """

@@ -231,3 +231,48 @@ def test_mkllm_without_agentpool(monkeypatch):
     monkeypatch.setitem(sys.modules, "agentpool", None)  # makes `import agentpool` fail
     monkeypatch.setitem(sys.modules, "agentpool.functional", None)
     assert mk.MkLlm("Say hi").to_markdown() == mkllm.UNAVAILABLE_TEXT
+
+
+def test_material_renderer_blocks_option():
+    admonition = mk.MkAdmonition("Careful", typ="warning", title="Heads up")
+    collapsible = mk.MkAdmonition("Hidden", typ="tip", collapsible=True, expanded=True)
+    tabs = mk.MkTabbed({"A": "first", "B": "second"})
+    renderer = rendering.MaterialRenderer(blocks=True)
+
+    assert admonition.to_markdown(flavor=renderer) == (
+        "/// admonition | Heads up\n    type: warning\n\nCareful\n///\n"
+    )
+    assert collapsible.to_markdown(flavor=renderer) == (
+        "/// details\n    type: tip\n    open: True\n\nHidden\n///\n"
+    )
+    assert tabs.to_markdown(flavor=renderer) == (
+        "/// tab | A\n    new: True\n\nfirst\n///\n\n/// tab | B\n\nsecond\n///\n"
+    )
+    # Explicit block=False on a node overrides the renderer setting.
+    forced_indented = mk.MkAdmonition("Stay indented", typ="info", block=False)
+    assert forced_indented.to_markdown(flavor=renderer).startswith("!!! info\n")
+    # HTML rendering collects the matching pymdownx.blocks extensions.
+    assert 'class="admonition warning"' in admonition.to_html(flavor=renderer)
+    assert 'class="tabbed-set"' in tabs.to_html(flavor=renderer)
+
+
+def test_material_renderer_blocks_render_cache():
+    node = mk.MkText("{{ 'hi' | MkAdmonition(typ='note') }}", render_jinja=True)
+    indented = node.to_markdown(flavor=rendering.MaterialRenderer())
+    blocked = node.to_markdown(flavor=rendering.MaterialRenderer(blocks=True))
+    assert indented.startswith("!!! note")
+    assert blocked.startswith("/// admonition")
+
+
+def test_block_subclasses_inherit_flavor_rules():
+    from mknodes.rendering.mdbook import MdbookRenderer
+
+    details = mk.MkDetailsBlock("Hidden", title="More", typ="tip", expanded=True)
+    admonition = mk.MkAdmonition("Hidden", title="More", typ="tip", collapsible=True, expanded=True)
+    for flavor in ("github", "mdbook", MdbookRenderer(admonish=True), "myst"):
+        assert details.to_markdown(flavor=flavor) == admonition.to_markdown(flavor=flavor)
+
+    tab_block = mk.MkTabBlock("Body", title="One", select=True)
+    tab = mk.MkTab("Body", title="One", select=True)
+    for flavor in ("github", "myst"):
+        assert tab_block.to_markdown(flavor=flavor) == tab.to_markdown(flavor=flavor)

@@ -1,3 +1,4 @@
+import re
 import textwrap
 
 from typing import TYPE_CHECKING, Any
@@ -7,9 +8,45 @@ from mknodes.utils import log, resources
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     import mknodes as mk
 
 logger = log.get_logger(__name__)
+
+BLOCK_FENCE_RE = re.compile(r"^[ \t]*(/{3,})", re.MULTILINE)
+
+
+def block_fence(text: str) -> str:
+    """Return a `///` fence longer than any `///` fence in given text."""
+    inner = max((len(m) for m in BLOCK_FENCE_RE.findall(text)), default=0)
+    return "/" * max(3, inner + 1)
+
+
+def format_block(
+    name: str,
+    content: str,
+    *,
+    argument: str | None = None,
+    attributes: Mapping[str, Any] | None = None,
+    fence: str | None = None,
+) -> str:
+    """Format a PyMdown Blocks (`///`) block.
+
+    An empty `argument` is written as such (`/// note |`): PyMdown then shows no title,
+    while a missing one (None) gives the default title.
+    """
+    boundary = fence or block_fence(content)
+    head = f"{boundary} {name}"
+    if argument is not None:
+        head = f"{head} | {argument}".rstrip()
+    attrs = ""
+    if attributes:
+        lines = [f"    {k}: {v}" for k, v in attributes.items() if v is not None]
+        if lines:
+            attrs = "\n".join(lines) + "\n"
+    body = content.rstrip("\n") + "\n" if content else "\n"
+    return f"{head}\n{attrs}\n{body}{boundary}\n"
 
 
 class MkBlock(mkcontainer.MkContainer):
