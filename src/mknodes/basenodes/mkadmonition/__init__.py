@@ -127,7 +127,7 @@ class MkAdmonition(mkcontainer.MkContainer):
             md = mkblock.format_block(
                 block_name,
                 text,
-                argument=self.title or "",
+                argument=self.title,
                 attributes=attrs,
             )
             if self.annotations:

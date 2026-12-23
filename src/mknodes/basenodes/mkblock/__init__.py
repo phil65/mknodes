@@ -27,13 +27,19 @@ def format_block(
     name: str,
     content: str,
     *,
-    argument: str = "",
+    argument: str | None = None,
     attributes: Mapping[str, Any] | None = None,
     fence: str | None = None,
 ) -> str:
-    """Format a PyMdown Blocks (`///`) block."""
+    """Format a PyMdown Blocks (`///`) block.
+
+    An empty `argument` is written as such (`/// note |`): PyMdown then shows no title,
+    while a missing one (None) gives the default title.
+    """
     boundary = fence or block_fence(content)
-    head = f"{boundary} {name} | {argument}" if argument else f"{boundary} {name}"
+    head = f"{boundary} {name}"
+    if argument is not None:
+        head = f"{head} | {argument}".rstrip()
     attrs = ""
     if attributes:
         lines = [f"    {k}: {v}" for k, v in attributes.items() if v is not None]

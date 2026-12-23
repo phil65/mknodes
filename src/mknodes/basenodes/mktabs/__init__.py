@@ -102,28 +102,23 @@ class MkTab(mkcontainer.MkContainer):
         child_contents = [renderer.render_child(item) for item in items]
         child_markdowns = [content.markdown for content in child_contents]
 
-        text = "\n\n".join(child_markdowns)
+        text = "\n\n".join(child_markdowns).rstrip("\n")
+        if self.annotations:
+            # Inside the tab: a list between two tabs would split the tab group.
+            text = f"{text}\n{{ .annotate }}\n\n{self.annotations}"
         if self.uses_block_syntax:
             block_attrs: dict[str, Any] = {}
             if self.new:
                 block_attrs["new"] = True
             if self.select:
                 block_attrs["select"] = True
-            if self.annotations:
-                block_attrs["attrs"] = "{class: annotate}"
             md = mkblock.format_block(
                 "tab",
                 text,
                 argument=self.title,
                 attributes=block_attrs,
             )
-            if self.annotations:
-                md += f"\n{self.annotations}\n"
         else:
-            text = text.rstrip("\n")
-            if self.annotations:
-                annotates = str(self.annotations)
-                text = f"{text}\n{{ .annotate }}\n\n{annotates}"
             text = textwrap.indent(text, prefix="    ")
             if self.new:
                 mark = "!"

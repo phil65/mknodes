@@ -43,6 +43,14 @@ def test_admonition_block_mode():
     assert "admonition" not in exts
 
 
+@pytest.mark.parametrize("collapsible", [False, True])
+@pytest.mark.parametrize("block", [False, True])
+def test_empty_title_hides_title(block, collapsible):
+    kwargs = {"typ": "note", "collapsible": collapsible, "block": block}
+    assert ">Note<" not in mk.MkAdmonition("Body", title="", **kwargs).to_html()
+    assert ">Note<" in mk.MkAdmonition("Body", **kwargs).to_html()
+
+
 def test_admonition_block_nesting():
     inner = mk.MkAdmonition("Inner", typ="note", block=True)
     outer = mk.MkAdmonition(["Outer", inner], typ="info", collapsible=True, block=True)

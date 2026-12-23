@@ -35,6 +35,17 @@ def test_tabbed_block_mode():
     assert "/// tab | Tab3\n\nThird\n///\n" in str(tabbed)
 
 
+@pytest.mark.parametrize("block", [False, True])
+def test_annotated_tab_keeps_group_together(block):
+    first = mk.MkTab("first (1)", title="A")
+    first.annotations[1] = "a note"
+    tabbed = mk.MkTabbed([first, mk.MkTab("second", title="B")], block=block)
+    html = tabbed.to_html()
+    assert html.count('class="tabbed-set"') == 1
+    assert '<p class="annotate">first (1)</p>' in html
+    assert "<li>a note</li>" in html
+
+
 def test_tabbed_block_nesting():
     inner = mk.MkTabbed({"A": "one", "B": "two"}, block=True)
     outer = mk.MkTabbed({"Outer": inner}, block=True)
