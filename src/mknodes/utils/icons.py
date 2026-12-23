@@ -97,7 +97,7 @@ def to_svg(
 
         return ET.Element("img", attributes)
     el = ET.Element("span", {"class": options.get("classes", index)})
-    svg_path = md.inlinePatterns["emoji"].emoji_index["emoji"][shortname]["path"]  # type: ignore[attr-defined]  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+    svg_path = md.inlinePatterns["emoji"].emoji_index["emoji"][shortname]["path"]  # type: ignore[attr-defined]
     assert isinstance(svg_path, str)
     svg = iconcache.get_icon_svg(svg_path)
     el.text = md.htmlStash.store(svg)

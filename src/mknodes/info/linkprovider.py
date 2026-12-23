@@ -170,7 +170,7 @@ class LinkProvider:
         if url := self.page_link_for(dotted_path, from_page):
             return url
         if dotted_path in self.inv_manager:
-            return self.inv_manager[dotted_path]  # type: ignore[return-value] # pyright: ignore[reportReturnType]
+            return self.inv_manager[dotted_path]  # type: ignore[return-value]
         module = dotted_path.split(".")[0]
         return homepage_for_distro(module) if fallback_to_homepage else None
 
@@ -226,7 +226,7 @@ class LinkProvider:
         if url := self.page_link_for(dotted_path, from_page):
             return url
         if dotted_path in self.inv_manager:
-            return self.inv_manager[dotted_path]  # type: ignore[return-value]  # pyright: ignore[reportReturnType]
+            return self.inv_manager[dotted_path]  # type: ignore[return-value]
         return homepage_for_distro(module) if fallback_to_homepage else None
 
     def link_for_klass(

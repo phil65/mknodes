@@ -41,7 +41,7 @@ class Fences:
 mermaid_fence = Fences(
     name="mermaid",
     class_name="mermaid",
-    format_fn=superfences.fence_code_format,  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    format_fn=superfences.fence_code_format,
 )
 
 python_exec_fence = Fences(

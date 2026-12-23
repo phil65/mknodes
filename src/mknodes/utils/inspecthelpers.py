@@ -121,7 +121,7 @@ def get_deprecated_message(obj: Any) -> str | None:
             p = str(paths[0].value)
             # ast.literal_eval(str(paths[0].value.arguments[0]))
             return p[p.find("(") + 2 : p.find(")") - 1]
-    return obj.__deprecated__ if hasattr(obj, "__deprecated__") else None  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+    return obj.__deprecated__ if hasattr(obj, "__deprecated__") else None
 
 
 def is_abstract(obj: type | griffe.Class | griffe.Function) -> bool:

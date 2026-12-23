@@ -81,7 +81,7 @@ class MkBaseTable(mkcontainer.MkContainer):
     def get_items(self):
         return [i for k in self._data for i in self._data[k]]
 
-    def set_items(self, data):  # pyright: ignore[reportIncompatibleMethodOverride]
+    def set_items(self, data):
         match data:
             case Mapping():
                 self._data = {str(k): [self.to_child_node(i) for i in v] for k, v in data.items()}

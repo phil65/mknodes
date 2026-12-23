@@ -172,7 +172,7 @@ class Navigation:
         for path, item in self._data.items():
             data = dct
             for part in path[:-1]:
-                data = data.setdefault(part, {})  # type: ignore[assignment]  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+                data = data.setdefault(part, {})  # type: ignore[assignment]
             assert isinstance(data, dict)
             match item:
                 case mk.MkNav():

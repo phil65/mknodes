@@ -96,7 +96,7 @@ def to_class(klass: griffe.Class | type | str | tuple[str, ...] | list[str]):
         case tuple() | list():
             mod = import_module(".".join(klass[:-1]))
             return getattr(mod, klass[-1])
-        case _:  # pyright: ignore[reportUnnecessaryComparison]
+        case _:
             raise TypeError(klass)
 
 
@@ -218,7 +218,7 @@ def get_topmost_module_path(obj: Callable[..., Any]) -> str:
     Args:
         obj: Klass to get the path for.
     """
-    to_search_for = obj.__self__ if hasattr(obj, "__self__") else obj  # pyright: ignore[reportFunctionMemberAccess]
+    to_search_for = obj.__self__ if hasattr(obj, "__self__") else obj
     path = obj.__module__ or to_search_for.__module__
     parts = path.split(".")
     while parts:

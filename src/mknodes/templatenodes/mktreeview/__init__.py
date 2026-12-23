@@ -149,7 +149,7 @@ class MkTreeView(mkcode.MkCode):
                 )
             case mknode.MkNode() as tree:
                 return tree.get_tree_repr(style=self.style, max_depth=self.maximum_depth)
-            case _:  # pyright: ignore[reportUnnecessaryComparison]
+            case _:
                 raise TypeError(self.tree)
 
 

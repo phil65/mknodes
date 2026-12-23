@@ -89,7 +89,7 @@ class MkDefinitionList(mkcontainer.MkContainer):
                 self.data = {str(i): self.to_child_node(item) for i, item in enumerate(data)}
             case None:
                 self.data = {}
-            case _:  # pyright: ignore[reportUnnecessaryComparison]
+            case _:
                 raise TypeError(data)
 
     def to_md_unprocessed(self) -> str:

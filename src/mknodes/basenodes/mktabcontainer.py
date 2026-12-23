@@ -78,7 +78,7 @@ class MkTabContainer(mkcontainer.MkContainer):
                 return tab in items
             case str():
                 return any(i.title == tab for i in items)
-            case _:  # pyright: ignore[reportUnnecessaryComparison]
+            case _:
                 raise TypeError(tab)
 
     def add_tab(

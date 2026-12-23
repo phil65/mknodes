@@ -92,7 +92,7 @@ class GitRepository(git.Repo):
         return "main"
 
     @classmethod
-    def clone_from(  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]
+    def clone_from(  # type: ignore[override]
         cls,
         url: os.PathLike[str] | str,
         to_path: os.PathLike[str] | str,
@@ -109,7 +109,7 @@ class GitRepository(git.Repo):
         """
         if depth is not None:
             kwargs["depth"] = depth
-        return super().clone_from(url, to_path, **kwargs)  # type: ignore[return-value]  # pyright: ignore[reportReturnType]
+        return super().clone_from(url, to_path, **kwargs)  # type: ignore[return-value]
 
     @functools.cached_property
     def remote_url(self) -> str | None:

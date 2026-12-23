@@ -181,12 +181,12 @@ class NodeEnvironmentBase:
         self.filters.update(_INPUT_FILTERS)
         self.filters["string"] = self._string_filter
         self.filters["get_doc"] = _get_doc
-        self.globals.update(_INPUT_GLOBALS)  # pyright: ignore[reportArgumentType]
-        self.globals["parent_page"] = self.node.parent_page  # pyright: ignore[reportArgumentType]
-        self.globals["parent_nav"] = i[-1] if (i := self.node.parent_navs) else None  # pyright: ignore[reportArgumentType]
-        self.globals["node"] = self.node  # pyright: ignore[reportArgumentType]
-        self.globals["file"] = nodefile  # pyright: ignore[reportArgumentType]
-        self.globals["mk"] = self._wrapped_klasses  # pyright: ignore[reportArgumentType]
+        self.globals.update(_INPUT_GLOBALS)
+        self.globals["parent_page"] = self.node.parent_page
+        self.globals["parent_nav"] = i[-1] if (i := self.node.parent_navs) else None
+        self.globals["node"] = self.node
+        self.globals["file"] = nodefile
+        self.globals["mk"] = self._wrapped_klasses
         self.globals |= self.node.ctx.as_dict()
 
     # def get_extra_paths(self) -> list[str]:

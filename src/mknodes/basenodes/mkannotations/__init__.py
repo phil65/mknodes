@@ -86,7 +86,7 @@ class MkAnnotations(mkcontainer.MkContainer):
                 ]
             case Mapping():
                 items = [MkAnnotation(k, content=v) for k, v in annotations.items()]
-            case _:  # pyright: ignore[reportUnnecessaryComparison]
+            case _:
                 raise TypeError(annotations)
         super().__init__(content=items, **kwargs)
 

@@ -36,7 +36,7 @@ class HTMLElement(ET.Element):
             parent.append(self)
         if markdown:
             node: ET.Element | None = self
-            while node is not None:  # pyright: ignore[reportUnnecessaryComparison]
+            while node is not None:
                 node.set("markdown", "1")
                 if isinstance(node, HTMLElement) and node.parent:
                     node = node.parent
