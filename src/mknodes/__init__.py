@@ -93,7 +93,7 @@ from .theme.theme import Theme
 from .theme.materialtheme import MaterialTheme
 
 
-def parse(project=None, **kwargs: Any) -> MkNav:
+def parse(project: Any = None, **kwargs: Any) -> MkNav:
     if project:
         kwargs["context"] = project.context
     from mknodes.navs.navparser import parse_new_style_nav

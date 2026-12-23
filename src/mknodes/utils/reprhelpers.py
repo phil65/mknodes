@@ -10,7 +10,6 @@ from mknodes.utils import log
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     import types
 
     from mknodes.data import datatypes
@@ -43,7 +42,7 @@ class LengthLimitRepr(reprlib.Repr):
     def repr_module(self, obj: types.ModuleType, _level: Any):
         return obj.__name__
 
-    def repr_function(self, obj: Callable[..., Any], _level: Any):
+    def repr_function(self, obj: types.FunctionType, _level: Any):
         return obj.__name__
 
     def repr_method(self, obj: types.MethodType, _level: Any) -> str:
@@ -174,7 +173,7 @@ def get_nondefault_repr(
     kwargs: dict[str, Any] = {}
     # only names / defaults needed: FORWARDREF never fails on TYPE_CHECKING-only annotations
     signature = inspect.signature(
-        instance.__init__,  # type: ignore[misc]
+        instance.__init__,
         annotation_format=annotationlib.Format.FORWARDREF,
     )
     for arg, v in signature.parameters.items():
@@ -191,7 +190,7 @@ def get_nondefault_repr(
                 kwargs[arg] = val
             if v.kind in {v.POSITIONAL_OR_KEYWORD, v.POSITIONAL_ONLY}:
                 args.append(val)
-    return get_repr(instance, *args, _char_width=char_width, _shorten=shorten, **kwargs)  # type: ignore[arg-type]
+    return get_repr(instance, *args, _char_width=char_width, _shorten=shorten, **kwargs)
 
 
 if __name__ == "__main__":

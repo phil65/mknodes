@@ -135,11 +135,9 @@ docs = [
   # (no "mknodes" here: this is mknodes)
 ]
 lint = [
-  # Only add below (Copier)
-  # Project-specific: mknodes is type-checked with mypy (ty: not yet, see AGENTS.md).
-  "mypy",
   "ruff",
   "ty",
+  # Only add below (Copier)
   "types-Markdown",
   "types-python-dateutil",
   "types-pyyaml>=6.0.12.20250915",
@@ -173,13 +171,6 @@ allowed-commit-types = [
   "chore",
 ]
 docstring-style = "google"
-
-[tool.mypy]
-python_version = "3.14"
-pretty = true
-check_untyped_defs = true
-exclude = ["venv/", ".venv/", "tests/"]
-plugins = []
 
 [tool.pytest]
 log_cli = true

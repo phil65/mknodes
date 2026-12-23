@@ -1,7 +1,7 @@
 import dataclasses
 from typing import TYPE_CHECKING, Any
 
-from pymdownx import superfences  # type: ignore[import-untyped]
+from pymdownx import superfences
 
 from mknodes.mdext.execute_ext import formatter as execute_formatter, validator as execute_validator
 

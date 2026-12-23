@@ -23,7 +23,8 @@ if TYPE_CHECKING:
     import clinspector
     from griffe import Alias, Module
 
-    from mknodes.data import commitconventions, installmethods, tools
+    from mknodes.data import commitconventions, installmethods
+    from mknodes.data.tools import Tool
     from mknodes.info import folderinfo, mkdocsconfigfile
     from mknodes.info.packageinfo import PackageInfo
     from mknodes.utils.packagehelpers import Dependency
@@ -196,7 +197,7 @@ class PackageContext(Context):
         default_factory=pyproject.PyProject.find,
     )
     """A dict-like File containing the PyProject data."""
-    tools: list[tools.Tool] = dataclasses.field(default_factory=list)
+    tools: list[Tool] = dataclasses.field(default_factory=list)
     """A list of tools found for the distribution."""
     task_runners: list[Any] = dataclasses.field(default_factory=list)
     """Task runners used by the distribution."""

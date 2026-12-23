@@ -56,8 +56,8 @@ def list_to_tuple[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
             kwargs = {
                 key: tuple(value) if isinstance(value, list) else value
                 for key, value in kwargs.items()
-            }  # type: ignore[assignment]
-        return fn(*safe_args, **kwargs)  # type: ignore[arg-type]
+            }  # ty: ignore[invalid-assignment]
+        return fn(*safe_args, **kwargs)  # ty: ignore[invalid-argument-type]
 
     return wrapper
 

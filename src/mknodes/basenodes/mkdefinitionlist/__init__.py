@@ -58,16 +58,16 @@ class MkDefinitionList(mkcontainer.MkContainer):
             kwargs: Keyword arguments passed to parent
         """
         super().__init__(**kwargs)
-        self.data: dict[str, str | mknode.MkNode] = {}
+        self.data: dict[str, mknode.MkNode] = {}
         self.set_items(data)
 
     def __repr__(self) -> str:
         kws = {k: reprhelpers.to_str_if_textnode(v) for k, v in self.data.items()}
         return reprhelpers.get_repr(self, data=kws)
 
-    def get_items(self) -> list[mknode.MkNode]:  # type: ignore[override]
+    def get_items(self) -> list[mknode.MkNode]:
         """Return the list of definition values."""
-        return list(self.data.values())  # type: ignore[arg-type]
+        return list(self.data.values())
 
     def append(self, other: str | mknode.MkNode) -> None:
         """Append a definition; its term is its position, as for a list passed as `data`.
@@ -80,17 +80,17 @@ class MkDefinitionList(mkcontainer.MkContainer):
             key += "_"
         self.data[key] = self.to_child_node(other)
 
-    def set_items(self, data: Mapping[str, Any] | list[Any] | None) -> None:
+    def set_items(self, items: Mapping[str, Any] | list[Any] | None) -> None:
         """Set items from data."""
-        match data:
+        match items:
             case Mapping():
-                self.data = {k: self.to_child_node(v) for k, v in data.items()}
+                self.data = {k: self.to_child_node(v) for k, v in items.items()}
             case list():
-                self.data = {str(i): self.to_child_node(item) for i, item in enumerate(data)}
+                self.data = {str(i): self.to_child_node(item) for i, item in enumerate(items)}
             case None:
                 self.data = {}
             case _:
-                raise TypeError(data)
+                raise TypeError(items)
 
     def to_md_unprocessed(self) -> str:
         items = [f"{k}\n:   {compat.do_indent(str(v))}\n" for k, v in self.data.items()]

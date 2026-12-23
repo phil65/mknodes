@@ -134,7 +134,7 @@ def test_created_metadata_without_user_code_stays_empty():
     exec("def cli_command():\n    return mk.MkPage('Default')", cli_ns)
     typer_ns: dict[str, object] = {"__name__": "typer.main", "cmd": cli_ns["cli_command"]}
     exec("def wrapper():\n    return cmd()", typer_ns)
-    page = typer_ns["wrapper"]()  # type: ignore[operator]
+    page = typer_ns["wrapper"]()
     assert page.metadata.get("created") is None
 
 

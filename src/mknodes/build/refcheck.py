@@ -358,7 +358,7 @@ class RefChecker:
         canonical = _canonical(obj)
         if canonical is None:  # inherited member: the member of the defining class
             try:
-                canonical = obj.final_target.path  # type: ignore[union-attr]
+                canonical = obj.final_target.path  # ty: ignore[missing-union-attribute]
             except Exception:  # noqa: BLE001
                 return None
         if canonical in self.canonical or canonical in self.literal:
@@ -472,7 +472,7 @@ def _node_sources(node: mk.MkNode) -> Iterator[tuple[str, str | None, int]]:
                 pass
         case mk.MkTemplate():
             try:
-                src, filename, _ = node.env.loader.get_source(node.env, node.template)  # type: ignore[union-attr]
+                src, filename, _ = node.env.loader.get_source(node.env, node.template)
             except Exception:  # noqa: BLE001
                 return
             yield src, filename, 1

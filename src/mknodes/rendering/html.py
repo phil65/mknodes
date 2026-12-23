@@ -112,7 +112,8 @@ def _myst_parser() -> MarkdownIt:
         tasklists_plugin,
     ):
         md.use(plugin)
-    rules = md.renderer.rules  # type: ignore[attr-defined]
+    renderer: Any = md.renderer
+    rules = renderer.rules
     default_fence, default_colon_fence = rules["fence"], rules["colon_fence"]
 
     def render_fence(self: Any, tokens: Sequence[Token], idx: int, options: Any, env: Any) -> str:

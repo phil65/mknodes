@@ -94,11 +94,11 @@ class MkNav(mknode.MkNode):
     def index_page(self, value: mkpage.MkPage) -> None:
         value.parent = self
         self.nav.index_page = value
-        self.nav.index_page._is_index = True
-        if not self.nav.index_page.title:
-            self.nav.index_page.title = self.title or "Home"
+        value._is_index = True
+        if not value.title:
+            value.title = self.title or "Home"
 
-    def get_children(self) -> list[navigation.NavSubType]:  # type: ignore[override]
+    def get_children(self) -> list[navigation.NavSubType]:  # ty: ignore[incompatible-method-override]
         """Return all child items from the navigation."""
         return self.nav.get_all_items()
 

@@ -57,7 +57,7 @@ class MkClassPage(mktemplatepage.MkTemplatePage):
         """
         if self._path and not self._is_index and not self._is_homepage:
             return f"{self._path.removesuffix('.md')}.md"
-        return mktemplatepage.MkTemplatePage.path.fget(self)  # type: ignore[attr-defined]
+        return mktemplatepage.MkTemplatePage.path.fget(self)
 
     @path.setter
     def path(self, value: str | None) -> None:

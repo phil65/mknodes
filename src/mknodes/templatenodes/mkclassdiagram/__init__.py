@@ -53,7 +53,7 @@ class SubclassConnector(BaseClassConnector):
         self.connections = [(i[1], i[0]) for i in self.connections]
 
     def get_children(self, item: type) -> list[type]:
-        return inspectfilters.list_subclasses(item, recursive=False)  # type: ignore[return-value]
+        return inspectfilters.list_subclasses(item, recursive=False)
 
 
 class ParentClassConnector(BaseClassConnector):

@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 import xml.etree.ElementTree as ET
 
-from pymdownx.blocks import BlocksExtension  # type: ignore[import-untyped]
-from pymdownx.blocks.block import Block  # type: ignore[import-untyped]
-from pymdownx.superfences import fence_code_format  # type: ignore[import-untyped]
+from pymdownx.blocks import BlocksExtension
+from pymdownx.blocks.block import Block
+from pymdownx.superfences import fence_code_format
 import yamling
 
 from mknodes.utils import diagnostics, icons
@@ -174,7 +174,7 @@ def _get_markdown_config() -> tuple[list[str], dict[str, Any]]:
     """
     # Try to get config from zensical if available (already parsed)
     try:
-        from zensical.config import get_config  # type: ignore[import-untyped]
+        from zensical.config import get_config
 
         config = get_config()
         if config and "markdown_extensions" in config and "mdx_configs" in config:

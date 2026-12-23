@@ -47,21 +47,21 @@ class MkShowcase(mkcontainer.MkContainer):
             items = [mkcard.MkCard(**dct) for dct in items.values()]
         super().__init__(content=items or [], **kwargs)
 
-    def to_child_node(self, item) -> mknode.MkNode:
-        match item:
+    def to_child_node(self, other) -> mknode.MkNode:
+        match other:
             case mkpage.MkPage():
                 return mkcard.MkCard(
-                    target=item,
-                    title=item.title or " ",
-                    caption=item.subtitle or " ",
+                    target=other,
+                    title=other.title or " ",
+                    caption=other.subtitle or " ",
                     image=":material-tab:",
                     parent=self,
                 )
             case mkcard.MkCard():
-                item.parent = self
-                return item
+                other.parent = self
+                return other
             case _:
-                return super().to_child_node(item)
+                return super().to_child_node(other)
 
     def get_content(self) -> resources.NodeContent:
         """Single-pass: get content with grid formatting and resources."""

@@ -44,8 +44,8 @@ class Router:
                 continue
             result = fn(node)
             node = result if isinstance(result, mknav.MkNav) else node  # empty navs are falsy
-            if fn.__name__ != "_":
-                node._node_name = fn.__name__
+            if fn.__name__ != "_":  # ty: ignore[missing-attribute]
+                node._node_name = fn.__name__  # ty: ignore[missing-attribute]
             node.parent = nav  # in case a new MkNav was generated
             if node.index_page is not None:
                 node.index_page.created_by = fn
@@ -58,8 +58,8 @@ class Router:
                 continue
             returned = fn(page)
             page = returned if isinstance(returned, mkpage.MkPage) else page  # empty pages too
-            if fn.__name__ != "_":
-                page._node_name = fn.__name__
+            if fn.__name__ != "_":  # ty: ignore[missing-attribute]
+                page._node_name = fn.__name__  # ty: ignore[missing-attribute]
             page.parent = nav  # in case a new MkPage was generated
             page.created_by = fn
             nav.nav[path or nav.title or "Home"] = page
@@ -178,4 +178,4 @@ if __name__ == "__main__":
         pass
 
     router.register_nodes(nav)
-    print(nav.nav.pages)  # type: ignore[has-type]
+    print(nav.nav.get_pages())

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from mknodes import rendering
 from mknodes.basenodes import mkcontainer, mknode, mktabs, mktext
@@ -63,9 +63,9 @@ class MkTabContainer(mkcontainer.MkContainer):
             reqs.markdown_extensions["pymdownx.blocks.tab"] = {}
         return reqs
 
-    def get_items(self) -> list[mktabs.MkTab]:  # type: ignore[override]
+    def get_items(self) -> list[mktabs.MkTab]:  # ty: ignore[incompatible-method-override]
         """Return the list of tab items."""
-        return self._items  # type: ignore[return-value]
+        return cast("list[mktabs.MkTab]", self._items)
 
     def __getitem__(self, item: int | str) -> mktabs.MkTab:
         items = self.get_items()

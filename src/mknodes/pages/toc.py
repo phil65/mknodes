@@ -28,7 +28,7 @@ def get_toc(md: str, toc_config: dict[str, Any] | None = None) -> TableOfContent
     toc = [_parse_toc_token(i) for i in toc_tokens]
     # For the table of contents, always mark the first element as active
     if toc:
-        toc[0].active = True  # type: ignore[attr-defined]
+        toc[0].active = True
     return TableOfContents(toc)
 
 
@@ -44,6 +44,8 @@ class AnchorLink:
     """The zero-based level of the item."""
     children: list[AnchorLink] = dataclasses.field(default_factory=list)
     """An iterable of any child items."""
+    active: bool = dataclasses.field(default=False, compare=False, repr=False)
+    """Whether the item is marked as the current one."""
 
     @property
     def url(self) -> str:

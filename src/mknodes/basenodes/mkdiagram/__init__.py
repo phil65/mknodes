@@ -4,7 +4,7 @@ import textwrap
 from typing import Any, Literal
 
 from jinjarope import iterfilters, utils
-from pymdownx import superfences  # type: ignore[import-untyped]
+from pymdownx import superfences
 
 from mknodes.basenodes import mkcode
 from mknodes.utils import resources

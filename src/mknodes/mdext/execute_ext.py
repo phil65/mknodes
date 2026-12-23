@@ -332,13 +332,13 @@ class ExecuteExtension(Extension):
         if self.getConfig("auto_register"):
             self._register_fence(md)
 
-    def _register_fence(self, md: Markdown) -> None:
+    def _register_fence(self, md: Any) -> None:
         """Register our fence with superfences."""
         # Check if superfences config exists
         if not hasattr(md, "mdx_configs"):
-            md.mdx_configs = {}  # type: ignore[attr-defined]
+            md.mdx_configs = {}
 
-        sf_config = md.mdx_configs.get("pymdownx.superfences", {})  # type: ignore[attr-defined]
+        sf_config = md.mdx_configs.get("pymdownx.superfences", {})
         custom_fences = sf_config.setdefault("custom_fences", [])
 
         # Add our fence if not already present
@@ -358,7 +358,7 @@ class ExecuteExtension(Extension):
                 "format": formatter,
             })
 
-        md.mdx_configs["pymdownx.superfences"] = sf_config  # type: ignore[attr-defined]
+        md.mdx_configs["pymdownx.superfences"] = sf_config
 
 
 def get_custom_fences() -> list[dict[str, Any]]:

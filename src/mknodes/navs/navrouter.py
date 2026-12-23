@@ -56,8 +56,8 @@ class NavRouter:
                 result = fn()
                 # async route function (user code): run in an own event loop
                 node: NavSubType = (
-                    coroutines.run_sync(result) if inspect.iscoroutine(result) else result  # type: ignore[assignment]
-                )
+                    coroutines.run_sync(result) if inspect.iscoroutine(result) else result
+                )  # ty: ignore[invalid-assignment]
                 node.parent = self._nav
                 if isinstance(node, mkpage.MkPage):
                     node.created_by = fn

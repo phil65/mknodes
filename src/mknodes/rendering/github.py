@@ -16,6 +16,7 @@ import griffe
 
 import mknodes as mk
 from mknodes.basenodes import processors
+from mknodes.basenodes.processors import TextProcessor
 from mknodes.rendering import apidocs, base, materialtext
 from mknodes.utils import log
 
@@ -63,8 +64,8 @@ class GithubRenderer(base.Renderer):
 
         return html_render.comrak(markdown, reqs, flavor=self.name)
 
-    def processors(self, node: mknode.MkNode) -> list[processors.TextProcessor]:
-        result: list[processors.TextProcessor] = []
+    def processors(self, node: mknode.MkNode) -> list[TextProcessor]:
+        result: list[TextProcessor] = []
         for proc in node.get_processors():
             match proc:
                 case processors.AppendCssClassesProcessor():
@@ -134,7 +135,7 @@ MATERIAL_CONVERTERS = materialtext.Converters(
 )
 
 
-class MaterialTextProcessor(processors.TextProcessor):
+class MaterialTextProcessor(TextProcessor):
     """Convert hand-written Material blocks (admonitions, tabs) of a page."""
 
     ID = "material_text"
@@ -143,7 +144,7 @@ class MaterialTextProcessor(processors.TextProcessor):
         return materialtext.convert(text, MATERIAL_CONVERTERS)
 
 
-class BlankLinesProcessor(processors.TextProcessor):
+class BlankLinesProcessor(TextProcessor):
     """Collapse runs of blank lines outside code fences into one.
 
     Blocks ending with a newline (`<details>`, alerts) joined by blank lines would leave
@@ -176,7 +177,7 @@ def collapse_blank_lines(text: str) -> str:
     return "\n".join(out)
 
 
-class PrependTitleProcessor(processors.TextProcessor):
+class PrependTitleProcessor(TextProcessor):
     """Prepend a `# title` heading unless the text already starts with one."""
 
     ID = "prepend_title"

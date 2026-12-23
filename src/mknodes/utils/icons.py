@@ -49,7 +49,7 @@ def icon_for_url(url: str, default: str | None = None) -> str | None:
 
 @functools.cache
 def _patch_index_with_sets(_icon_sets: Sequence[str]) -> dict[str, Any]:
-    from pymdownx import twemoji_db  # type: ignore[import-untyped]
+    from pymdownx import twemoji_db
 
     index = {"name": "twemoji", "emoji": twemoji_db.emoji, "aliases": twemoji_db.aliases}
     # icon_index = _get_pyconify_icon_index(*icon_sets)
@@ -83,7 +83,7 @@ def to_svg(
 
     Used for pymdownx.emoji.
     """
-    from pymdownx.emoji import TWEMOJI_SVG_CDN, add_attributes  # type: ignore[import-untyped]
+    from pymdownx.emoji import TWEMOJI_SVG_CDN, add_attributes
 
     is_unicode = uc is not None
     if is_unicode:
@@ -97,7 +97,7 @@ def to_svg(
 
         return ET.Element("img", attributes)
     el = ET.Element("span", {"class": options.get("classes", index)})
-    svg_path = md.inlinePatterns["emoji"].emoji_index["emoji"][shortname]["path"]  # type: ignore[attr-defined]
+    svg_path = md.inlinePatterns["emoji"].emoji_index["emoji"][shortname]["path"]  # ty: ignore[missing-attribute]
     assert isinstance(svg_path, str)
     svg = iconcache.get_icon_svg(svg_path)
     el.text = md.htmlStash.store(svg)

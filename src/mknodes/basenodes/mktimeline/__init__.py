@@ -1,7 +1,7 @@
 import os
 import tomllib
 
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from xml.etree import ElementTree as ET
 
 from mknodes.basenodes import mkcontainer, mknode
@@ -104,7 +104,7 @@ class MkTimeline(mkcontainer.MkContainer):
     JS_FILES = [
         resources.JSFile(JQUERY_LINK, is_library=True),
         resources.JSFile(SCROLLREVEAL_LINK, is_library=True),
-        resources.JSText(SCRIPT, "scrollreveal.js"),  # type: ignore[list-item]
+        resources.JSText(SCRIPT, "scrollreveal.js"),
         resources.JSFile("timeline.js"),
     ]
     CSS = [resources.CSSFile("timeline.css")]
@@ -128,9 +128,9 @@ class MkTimeline(mkcontainer.MkContainer):
             items = [MkTimelineItem(**step) for step in items.values()]
         super().__init__(items, **kwargs)
 
-    def get_items(self) -> list[MkTimelineItem]:  # type: ignore[override]
+    def get_items(self) -> list[MkTimelineItem]:  # ty: ignore[incompatible-method-override]
         """Return the list of timeline items."""
-        return self._items  # type: ignore[return-value]
+        return cast("list[MkTimelineItem]", self._items)
 
     def get_element(self) -> xml.Section:
         root = xml.Section("timeline")

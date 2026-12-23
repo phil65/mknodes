@@ -60,10 +60,9 @@ repos:
         language: system
         types: [python]
         require_serial: true
-      # Project-specific: mypy instead of ty (see AGENTS.md).
-      - id: mypy
-        name: mypy
-        entry: uv run --no-sync mypy src/
+      - id: ty
+        name: ty
+        entry: uv run --no-sync ty check
         language: system
         types: [python]
         pass_filenames: false

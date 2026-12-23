@@ -28,14 +28,14 @@ def get_dependency_svg(
     clusters: bool = False,
 ) -> str:
     """Get svg for given folder (like "src/module" or just "module")."""
-    from pydeps import cli, colors, dot, py2depgraph  # type: ignore[import-untyped]
-    from pydeps.pydeps import depgraph_to_dotsrc  # type: ignore[import-untyped]
-    from pydeps.target import Target  # type: ignore[import-untyped]
+    from pydeps import cli, colors, dot, py2depgraph
+    from pydeps.pydeps import depgraph_to_dotsrc
+    from pydeps.target import Target
 
     def noop(*_args: Any, **_kwargs: Any) -> None:
         pass
 
-    cli.verbose = noop
+    cli.verbose = noop  # ty: ignore[invalid-assignment]
     cmd = [str(folder_name), "--noshow"]
     if max_bacon:
         cmd.extend(["--max-bacon", str(max_bacon)])
@@ -125,7 +125,7 @@ class MkPyDeps(mknode.MkNode):
     def get_svg(self) -> str:
         # pydeps + Graphviz run in the resolve phase (inputs store kind `pydeps`).
         content = self.ctx.inputs.get("pydeps", **self._pydeps_params())
-        return insert_links(content, self.ctx.links.inv_manager)  # type: ignore
+        return insert_links(content, self.ctx.links.inv_manager)
 
     def to_md_unprocessed(self) -> str:
         return f"<body>\n\n{self.get_svg()}\n\n</body>\n"

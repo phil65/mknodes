@@ -50,13 +50,14 @@ class MkBaseTable(mkcontainer.MkContainer):
             case Mapping():
                 self._data = {str(k): [self.to_child_node(i) for i in v] for k, v in data.items()}
             case (first, *_) if _is_row(first):
-                rows = [list(row) for row in data]  # type: ignore[arg-type]
+                rows = [list(row) for row in data]
                 header = list(columns) if columns is not None else rows.pop(0)
                 self._data = {str(h): [] for h in header}
                 for row in rows:
                     self.add_row([row[i] if i < len(row) else "" for i in range(len(header))])
             case (dict(), *_):
-                self._data = {k: [self.to_child_node(dic[k]) for dic in data] for k in data[0]}  # type: ignore[call-overload]
+                dicts: Any = data
+                self._data = {k: [self.to_child_node(dic[k]) for dic in dicts] for k in dicts[0]}
             case _:
                 raise TypeError(data)
 
@@ -81,20 +82,20 @@ class MkBaseTable(mkcontainer.MkContainer):
     def get_items(self):
         return [i for k in self._data for i in self._data[k]]
 
-    def set_items(self, data):
-        match data:
+    def set_items(self, items):
+        match items:
             case Mapping():
-                self._data = {str(k): [self.to_child_node(i) for i in v] for k, v in data.items()}
+                self._data = {str(k): [self.to_child_node(i) for i in v] for k, v in items.items()}
             case (str(), *_):
-                self._data = {"": [self.to_child_node(i) for i in data]}
+                self._data = {"": [self.to_child_node(i) for i in items]}
             case (dict(), *_):
-                self._data = {k: [self.to_child_node(dic[k]) for dic in data] for k in data[0]}
+                self._data = {k: [self.to_child_node(dic[k]) for dic in items] for k in items[0]}
             case ():
-                self._data = {"": [self.to_child_node(k) for k in data]}
+                self._data = {"": [self.to_child_node(k) for k in items]}
             case None:
                 self._data = {}
             case _:
-                raise TypeError(data)
+                raise TypeError(items)
 
     def append(self, other: Any) -> None:
         """Append a row (a sequence of cells or a column -> cell mapping, as `add_row`).

@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from griffe import Alias
 
     from mknodes.data import commitconventions
+    from mknodes.data.tools import Tool
     from mknodes.info import packageinfo
 
 logger = log.get_logger(__name__)
@@ -167,7 +168,7 @@ class FolderInfo:
         Returns an empty string if none of them contains a repository url.
         """
         if url := self.mkdocs_config.get("repo_url"):
-            return url  # type: ignore[no-any-return]
+            return url
         urls = self.pyproject.project.get("urls") or {}
         if url := projectlayout.repository_url_from_urls(urls):
             return url
@@ -215,7 +216,7 @@ class FolderInfo:
         return self.pyproject.allowed_commit_types
 
     @functools.cached_property
-    def tools(self) -> list[tools.Tool]:
+    def tools(self) -> list[Tool]:
         """Return a list of build tools used by this package."""
         return tools.get_tools_for_folder(self)
 
@@ -225,7 +226,7 @@ class FolderInfo:
         if style := self.pyproject.docstring_style:
             return style
         if section := self.mkdocs_config.mkdocstrings_config:
-            return section.get("options", {}).get("docstring_style")  # type: ignore[no-any-return]
+            return section.get("options", {}).get("docstring_style")
         return None
 
     @functools.cached_property

@@ -24,7 +24,7 @@ def pytest_configure(config: pytest.Config) -> None:
     """No paid LLM calls in tests (`MkLlm` examples render while collecting tests)."""
     from mknodes.templatenodes import mkllm
 
-    mkllm.complete_llm = _fake_llm  # type: ignore[assignment]
+    mkllm.complete_llm = _fake_llm
 
 
 @pytest.fixture(autouse=True)

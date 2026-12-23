@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 import textwrap
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from mknodes import rendering
 from mknodes.basenodes import mkcontainer, mktext
@@ -83,22 +83,20 @@ class MkFootNotes(mkcontainer.MkContainer):
         match footnotes:
             case None:
                 items = []
-            case list():
-                items = [
-                    (
-                        ann if isinstance(ann, MkFootNote) else MkFootNote(i, ann)  # type: ignore
-                    )
-                    for i, ann in enumerate(footnotes, start=1)
-                ]
             case Mapping():
                 items = [MkFootNote(k, content=v) for k, v in footnotes.items()]
+            case list():
+                items = [
+                    (ann if isinstance(ann, MkFootNote) else MkFootNote(i, ann))
+                    for i, ann in enumerate(footnotes, start=1)
+                ]
             case _:
                 raise TypeError(footnotes)
         super().__init__(content=items, **kwargs)
 
-    def get_items(self) -> list[MkFootNote]:  # type: ignore[override]
+    def get_items(self) -> list[MkFootNote]:  # ty: ignore[incompatible-method-override]
         """Return the list of footnotes."""
-        return self._items  # type: ignore[return-value]
+        return cast("list[MkFootNote]", self._items)
 
     def __repr__(self) -> str:
         notes: list[mk.MkNode | str] = []

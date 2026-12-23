@@ -22,7 +22,8 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     import mknodes as mk
-    from mknodes.basenodes import mknode, processors
+    from mknodes.basenodes import mknode
+    from mknodes.basenodes.processors import TextProcessor
     from mknodes.build.output import BuildOutput
 
 
@@ -107,7 +108,7 @@ class Renderer:
         """Return whether this renderer has an own rule for given node type."""
         return cls.find_rule(node_type) is not None
 
-    def processors(self, node: mknode.MkNode) -> list[processors.TextProcessor]:
+    def processors(self, node: mknode.MkNode) -> list[TextProcessor]:
         """Return the text processors to run on the Markdown of given node."""
         return node.get_processors()
 

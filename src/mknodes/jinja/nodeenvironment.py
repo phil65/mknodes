@@ -164,7 +164,7 @@ class NodeEnvironmentBase:
         # templates per loader, a new loader per render means compiling every time.
         loader_key = (ctx_loader, type(self.node))
         if getattr(self, "_loader_key", None) != loader_key:
-            path = inspectfilters.get_file(self.node.__class__)  # type: ignore[arg-type]
+            path = inspectfilters.get_file(self.node.__class__)
             class_path = pathlib.Path(path or "").parent.as_posix()
             loaders = [
                 ctx_loader or jinjarope.FileSystemLoader("docs/"),
@@ -254,10 +254,10 @@ class NodeEnvironmentBase:
         token = _collector.set(collector)
         try:
             if string is not None:
-                markdown = super().render_string(string, variables)  # type: ignore[misc]
+                markdown = super().render_string(string, variables)  # ty: ignore[missing-attribute]
             else:
                 assert template_name is not None
-                markdown = super().render_template(  # type: ignore[misc]
+                markdown = super().render_template(  # ty: ignore[missing-attribute]
                     template_name,
                     variables=variables,
                     block_name=block_name,

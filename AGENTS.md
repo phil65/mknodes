@@ -185,7 +185,7 @@ writer (zensical: docs dir + `mkdocs.generated.yml`).
 uv sync --all-extras                 # setup (CI uses this)
 uv run pytest -n auto                # tests (xdist, like CI; also run by the pre-push hook)
 uv run ruff check . && uv run ruff format --check .
-uv run mypy src/                     # type checker (mypy, not ty)
+uv run ty check                      # type checker (package code only)
 uv run mknodes build -v         # docs build, as in documentation.yml
 uv run pytest benchmarks/ --codspeed # benchmarks (codspeed.yml)
 uv build
@@ -207,9 +207,8 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
   (`jinja.get_nodes()`, class diagrams / pages listing subclasses) need every node class.
 - logfire is optional (`mknodes[logfire]`): never import it at module level (an installed
   logfire also gets imported by pydantic's plugin hook in every process).
-- mypy is the type checker in CI and pre-commit (template deviation: the template uses ty;
-  `ty check` still reports ~77 findings, mostly container `get_items` overrides and
-  navigation router unions, so the switch is a separate task).
+- ty is the type checker (CI, pre-commit). Suppress with the rule name (`# ty: ignore[rule]`);
+  `# type: ignore[...]` comments with mypy codes have no effect.
 - Rendering APIs are sync (`node.to_markdown()`, `str(node)`, `DocBuilder().build()`);
   only resolving inputs is async (`InputStore.resolve`, `InputKind.fetch_async`). Naming:
   the plain name is sync, an async twin gets an `_async` suffix (`InputKind.fetch` /
@@ -227,9 +226,8 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
 - Managed with the copier-phil65 template (`.copier-answers.yml`; `copier update` merges
   template changes). Deviations to keep on updates: `documentation.yml` is mknodes' own
   (multi-engine build with `--offline`, the `docs-github` branch job), `build.yml` adds
-  Graphviz, a full-history checkout (test jobs) and mypy instead of ty (lint job), the `docs` group has no
-  `mknodes` (self) entry, ruff also ignores E501 / RUF012, `codspeed.yml` is not from the
-  template.
+  Graphviz and a full-history checkout (test jobs), the `docs` group has no `mknodes` (self)
+  entry, ruff also ignores E501 / RUF012, `codspeed.yml` is not from the template.
 - Many nodes need network or external tools: icons come from the Iconify API via
   `jinjarope`/`pycons` (meant to be cached by anyenv in `~/.cache/anyenv`; 429 rate limits
   break docs builds and the `MkIcon` tests), `MkPyDeps` needs Graphviz (`dot`) and the dev-only

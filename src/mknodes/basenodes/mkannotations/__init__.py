@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from jinjarope import compat
 
@@ -79,20 +79,20 @@ class MkAnnotations(mkcontainer.MkContainer):
         match annotations:
             case None:
                 items = []
+            case Mapping():
+                items = [MkAnnotation(k, content=v) for k, v in annotations.items()]
             case list():
                 items = [
                     (ann if isinstance(ann, MkAnnotation) else MkAnnotation(i, ann))
                     for i, ann in enumerate(annotations, start=1)
                 ]
-            case Mapping():
-                items = [MkAnnotation(k, content=v) for k, v in annotations.items()]
             case _:
                 raise TypeError(annotations)
         super().__init__(content=items, **kwargs)
 
-    def get_items(self) -> list[MkAnnotation]:  # type: ignore[override]
+    def get_items(self) -> list[MkAnnotation]:  # ty: ignore[incompatible-method-override]
         """Return the list of annotations."""
-        return self._items  # type: ignore[return-value]
+        return cast("list[MkAnnotation]", self._items)
 
     def __getitem__(self, item: int) -> MkAnnotation:
         for node in self.get_items():

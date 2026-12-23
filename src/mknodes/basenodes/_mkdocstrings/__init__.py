@@ -179,9 +179,9 @@ class MkDocStrings(mknode.MkNode):
                 return self.obj.path
             case Callable():
                 if not self.for_topmost:
-                    return f"{self.obj.__module__}.{self.obj.__qualname__}"
+                    return f"{self.obj.__module__}.{self.obj.__qualname__}"  # ty: ignore[missing-attribute]
                 topmost_path = classhelpers.get_topmost_module_path(self.obj)
-                return f"{topmost_path}.{self.obj.__qualname__}"
+                return f"{topmost_path}.{self.obj.__qualname__}"  # ty: ignore[missing-attribute]
             case str():
                 return self.obj  # for setting a manual path
             case tuple() | list():

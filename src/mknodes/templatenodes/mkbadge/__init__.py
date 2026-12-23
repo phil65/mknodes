@@ -25,12 +25,12 @@ def _import_anybadge() -> Any:
     """
     import importlib.util
 
-    import anybadge  # type: ignore[import-untyped]
-    from anybadge import helpers  # type: ignore[import-untyped]
+    import anybadge
+    from anybadge import helpers
 
     if importlib.util.find_spec("emoji") is None:
         regex = helpers.EMOJI_REGEX
-        helpers.is_emoji = lambda character: bool(regex.match(character))
+        helpers.is_emoji = lambda character: bool(regex.match(character))  # ty: ignore[invalid-assignment]
     return anybadge
 
 

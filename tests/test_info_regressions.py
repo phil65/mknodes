@@ -244,7 +244,7 @@ def test_mirroring_skips_generated_folder_inside_docs(tmp_path: pathlib.Path):
     (docs / "guide.md").write_text("guide", encoding="utf-8")
     for _ in range(2):
         folder = GeneratedFolder(docs / "_gen", owned=True)
-        Writer._mirror_docs(None, docs, folder, BuildOutput())  # type: ignore[arg-type]
+        Writer._mirror_docs(None, docs, folder, BuildOutput())
         folder.finish()
     files = sorted(p.relative_to(docs).as_posix() for p in docs.rglob("*.md"))
     assert files == ["_gen/guide.md", "guide.md"]

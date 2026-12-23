@@ -17,7 +17,7 @@ from mknodes.utils import coroutines, diagnostics, linkreplacer, log
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from mknodes.build import BuildOutput, NavItem
     from mknodes.build.refcheck import RefIssue
@@ -77,7 +77,7 @@ def resolve_url_collisions(output: BuildOutput) -> None:
 
 
 @contextlib.contextmanager
-def use_inputs(store: InputStore) -> Iterator[None]:
+def use_inputs(store: InputStore) -> Generator[None]:
     """Make given inputs store the one of the build.
 
     Active store for code without a node context (themes, icon helpers), and the store of

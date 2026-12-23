@@ -59,7 +59,7 @@ class SuperDict[V](MutableMapping[str, V], metaclass=ABCMeta):
         result = serializefilters.dig(self._data, *sections, keep_path=keep_path)
         return SuperDict(result) if isinstance(result, dict) else result
 
-    def serialize(self, mode: MarkupTypeStr) -> str:  # type: ignore[return]
+    def serialize(self, mode: MarkupTypeStr) -> str:
         return serializefilters.serialize(self._data, mode)
 
     def write(self, path: str | os.PathLike[str], mode: MarkupTypeStr) -> None:
@@ -68,6 +68,6 @@ class SuperDict[V](MutableMapping[str, V], metaclass=ABCMeta):
 
 
 if __name__ == "__main__":
-    dct = SuperDict(a=dict(b="c"))  # type: ignore[var-annotated]
+    dct = SuperDict(a=dict(b="c"))
     text = dct.get_section("a", "b", keep_path=False)
     print(text)

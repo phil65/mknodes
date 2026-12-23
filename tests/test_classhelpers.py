@@ -41,7 +41,7 @@ def test_to_module_with_nonexistent_module_return_none():
 
 def test_to_module_with_invalid_type():
     with pytest.raises(TypeError):
-        to_module(123)  # type: ignore
+        to_module(123)
 
 
 def test_to_class_with_type():
@@ -113,7 +113,7 @@ def test_to_dotted_path_with_callable():
 
 def test_to_dotted_path_with_invalid_type():
     with pytest.raises(TypeError):
-        to_dotted_path(123)  # type: ignore[arg-type]
+        to_dotted_path(123)
 
 
 def test_import_file_with_valid_path():

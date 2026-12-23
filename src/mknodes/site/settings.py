@@ -143,7 +143,7 @@ class GeneratorSettings:
         if self.inputs_mode not in MODES:
             msg = f"Invalid inputs_mode {self.inputs_mode!r} (one of {', '.join(MODES)})"
             raise ValueError(msg)
-        return InputStore(self.lock_path, mode=self.inputs_mode)  # type: ignore[arg-type]
+        return InputStore(self.lock_path, mode=self.inputs_mode)
 
     @property
     def generated_config_path(self) -> pathlib.Path:

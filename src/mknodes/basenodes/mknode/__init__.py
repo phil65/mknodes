@@ -423,9 +423,9 @@ class MkNode:
     @classmethod
     def get_nodefile(cls) -> nodefile.NodeFile | None:
         """Return the NodeFile if existing."""
-        return nodefile.get_nodefile(cls)  # type: ignore[arg-type]
+        return nodefile.get_nodefile(cls)
 
-    def to_child_node(self, other: str | list[Any] | mk.MkNode | None):  # type: ignore[return]
+    def to_child_node(self, other: str | list[Any] | mk.MkNode | None):
         """Convert given nodes / strings to child nodes.
 
         Either converts text to an MkNode sets parent of node to self.

@@ -53,8 +53,8 @@ def to_module(
                      If False, Exception is thrown.
     """
     match module:
-        case (str(), *_) | str():  # type: ignore[attr-defined]
-            module_path = module if isinstance(module, str) else ".".join(module)
+        case (str(), *_) | str():
+            module_path = module if isinstance(module, str) else ".".join(module)  # ty: ignore[no-matching-overload]
             try:
                 return import_module(module_path)
             except (ImportError, AttributeError) as e:
@@ -109,14 +109,14 @@ def to_dotted_path(
         obj: Input to return dotted path for
     """
     match obj:
-        case (str(), *_):  # type: ignore[attr-defined]
-            return ".".join(obj)
+        case (str(), *_):
+            return ".".join(obj)  # ty: ignore[no-matching-overload]
         case str():
             return obj
         case types.ModuleType():
             return obj.__name__
         case type() | Callable():
-            return f"{obj.__module__}.{obj.__qualname__}"
+            return f"{obj.__module__}.{obj.__qualname__}"  # ty: ignore[missing-attribute]
         case griffe.Object():
             return obj.path
         case _:
@@ -313,7 +313,7 @@ def import_file(path: str | os.PathLike[str]) -> types.ModuleType:
     module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = module
     assert spec.loader
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     return module
 
 

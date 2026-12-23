@@ -39,7 +39,7 @@ class Extension(dict):
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.extension_name!r})"
 
-    def __hash__(self):  # type: ignore[override]
+    def __hash__(self):
         return hash(self.extension_name + str(dict(self)))
 
     def as_mkdocs_dict(self) -> dict[str, dict[str, Any]]:
@@ -65,7 +65,7 @@ class Plugin(dict[str, Any]):
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.plugin_name!r})"
 
-    def __hash__(self):  # type: ignore[override]
+    def __hash__(self):
         return hash(self.plugin_name + str(dict(self)))
 
     def as_mkdocs_dict(self) -> dict[str, dict[str, Any]]:
@@ -145,10 +145,13 @@ class JSFile:
         return html
 
 
+@dataclasses.dataclass(frozen=True, repr=False)
 class TextResource:
+    """Base class for text which ends up in an own file."""
+
     EXTENSION: ClassVar[str]
-    filename: str | None
     content: str
+    filename: str | None
 
     @property
     def resolved_filename(self) -> str:
@@ -175,8 +178,6 @@ class CSSText(TextResource):
     """Class representing non-file-bound CSS."""
 
     EXTENSION: ClassVar = ".css"
-    content: str
-    filename: str | None
 
     def to_html(self) -> str:
         # content = self.content.replace("\n", "")
@@ -191,8 +192,6 @@ class JSText(TextResource):
     """Class representing non-file-bound JavaScript code."""
 
     EXTENSION: ClassVar = ".js"
-    content: str
-    filename: str | None
     defer: bool = False
     async_: bool = False
     crossorigin: Literal["anonymous", "use-credentials"] | None = None

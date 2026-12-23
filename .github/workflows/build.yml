@@ -36,16 +36,15 @@ jobs:
       - name: Install dependencies (uv sync)
         run: uv sync --all-extras --no-group docs
 
-      # ruff / mypy come from the `lint` group (unpinned: the newest versions).
+      # ruff / ty come from the `lint` group (unpinned: the newest versions).
       - name: Check for code issues (ruff check)
         run: uv run --no-group docs ruff check .
 
       - name: Check code format (ruff format)
         run: uv run --no-group docs ruff format --check .
 
-      # Project-specific: mknodes is type-checked with mypy, not ty (yet; see AGENTS.md).
-      - name: Static type checking (mypy)
-        run: uv run --no-group docs mypy src/
+      - name: Static type checking (ty)
+        run: uv run --no-group docs ty check
 
   test:
     runs-on: ${{ matrix.os }}

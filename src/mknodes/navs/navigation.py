@@ -170,9 +170,9 @@ class Navigation:
         if idx := self._index_page:
             dct[idx.title] = pathlib.Path(idx.resolved_file_path).as_posix()
         for path, item in self._data.items():
-            data = dct
+            data: Any = dct
             for part in path[:-1]:
-                data = data.setdefault(part, {})  # type: ignore[assignment]
+                data = data.setdefault(part, {})
             assert isinstance(data, dict)
             match item:
                 case mk.MkNav():

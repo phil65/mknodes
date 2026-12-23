@@ -26,7 +26,7 @@ from mknodes.utils import log
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 
 logger = log.get_logger(__name__)
@@ -122,7 +122,7 @@ def _emit(diag: Diagnostic) -> None:
 
 
 @contextlib.contextmanager
-def deferred() -> Iterator[list[Diagnostic]]:
+def deferred() -> Generator[list[Diagnostic]]:
     """Hold back the reports inside the block (also from threads running in its context).
 
     For renders which may get discarded (missing inputs, see `mknodes.inputs.passes`):
@@ -143,7 +143,7 @@ def emit(diagnostics: list[Diagnostic]) -> None:
 
 
 @contextlib.contextmanager
-def collect() -> Iterator[list[Diagnostic]]:
+def collect() -> Generator[list[Diagnostic]]:
     """Collect all diagnostics reported inside the block (from any thread)."""
     collected: list[Diagnostic] = []
     with _lock:
@@ -157,7 +157,7 @@ def collect() -> Iterator[list[Diagnostic]]:
 
 
 @contextlib.contextmanager
-def page_context(path: str | None) -> Iterator[None]:
+def page_context(path: str | None) -> Generator[None]:
     """Attribute reports without explicit page inside the block to given page."""
     token = current_page.set(path)
     try:

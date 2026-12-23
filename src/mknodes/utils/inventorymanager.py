@@ -206,17 +206,17 @@ class Inventory(BaseInventory):
             base_url = os.path.dirname(url)  # noqa: PTH120
         return cls.from_file(buffer, base_url or "", domains=domains)
 
-    def __getitem__(self, value: str) -> str:  # type: ignore[override]
+    def __getitem__(self, value: str) -> str:  # ty: ignore[incompatible-method-override]
         # TODO: return type should be same as base class
         val = super().__getitem__(value)
         return posixpath.join(self.base_url, val.uri)
 
 
-class InventoryManager(Mapping[str, InventoryItem], metaclass=abc.ABCMeta):
+class InventoryManager(Mapping[str, str], metaclass=abc.ABCMeta):
     # TODO: might be worth using collections.ChainMap, or just merging all inv files.
 
     def __init__(self) -> None:
-        self.inv_files: list[BaseInventory] = []
+        self.inv_files: list[Inventory] = []
 
     def add_inv_file(
         self,
@@ -242,9 +242,7 @@ class InventoryManager(Mapping[str, InventoryItem], metaclass=abc.ABCMeta):
             msg = "Base URL needed for loading from file."
             raise ValueError(msg)
 
-    def __getitem__(
-        self, name: str | type | types.FunctionType | types.MethodType
-    ) -> InventoryItem:
+    def __getitem__(self, name: str | type | types.FunctionType | types.MethodType) -> str:
         match name:
             case type():
                 path = f"{name.__module__}.{name.__qualname__}"

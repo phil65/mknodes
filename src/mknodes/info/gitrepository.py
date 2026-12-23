@@ -2,7 +2,7 @@ import contextlib
 import functools
 import pathlib
 import re
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, cast
 
 import git
 import githarbor_rs
@@ -88,11 +88,11 @@ class GitRepository(git.Repo):
             return self.active_branch.name
         for remote in self.remotes:
             with contextlib.suppress(Exception):
-                return remote.refs.HEAD.ref.remote_head  # type: ignore[no-any-return]
+                return remote.refs.HEAD.ref.remote_head
         return "main"
 
     @classmethod
-    def clone_from(  # type: ignore[override]
+    def clone_from(  # ty: ignore[incompatible-method-override]
         cls,
         url: os.PathLike[str] | str,
         to_path: os.PathLike[str] | str,
@@ -109,7 +109,7 @@ class GitRepository(git.Repo):
         """
         if depth is not None:
             kwargs["depth"] = depth
-        return super().clone_from(url, to_path, **kwargs)  # type: ignore[return-value]
+        return cast("Self", super().clone_from(url, to_path, **kwargs))
 
     @functools.cached_property
     def remote_url(self) -> str | None:
@@ -151,7 +151,7 @@ class GitRepository(git.Repo):
         }
 
     def get_commit(self, commit: str) -> git.Commit | None:
-        import gitdb.exc  # type: ignore[import-untyped]
+        import gitdb.exc
 
         try:
             return self.commit(commit)

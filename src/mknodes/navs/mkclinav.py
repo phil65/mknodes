@@ -150,7 +150,7 @@ class MkCliNav(mknav.MkNav):
         # Create table of subcommands
         if self.cli_info.subcommands:
             page += mk.MkHeader("Commands", level=2)
-            table_data = []
+            table_data: list[dict[str, mk.MkNode | str]] = []
             for name, subcmd in self.cli_info.subcommands.items():
                 if subcmd.hidden and not self.show_hidden:
                     continue
@@ -162,7 +162,7 @@ class MkCliNav(mknav.MkNav):
                     "Description": subcmd.description or "",
                 })
             if table_data:
-                page += mk.MkTable(table_data, columns=["Command", "Description"])  # type: ignore[arg-type]
+                page += mk.MkTable(table_data, columns=["Command", "Description"])
 
         return page
 

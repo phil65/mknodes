@@ -170,7 +170,7 @@ class LinkProvider:
         if url := self.page_link_for(dotted_path, from_page):
             return url
         if dotted_path in self.inv_manager:
-            return self.inv_manager[dotted_path]  # type: ignore[return-value]
+            return self.inv_manager[dotted_path]
         module = dotted_path.split(".")[0]
         return homepage_for_distro(module) if fallback_to_homepage else None
 
@@ -226,7 +226,7 @@ class LinkProvider:
         if url := self.page_link_for(dotted_path, from_page):
             return url
         if dotted_path in self.inv_manager:
-            return self.inv_manager[dotted_path]  # type: ignore[return-value]
+            return self.inv_manager[dotted_path]
         return homepage_for_distro(module) if fallback_to_homepage else None
 
     def link_for_klass(
@@ -318,7 +318,7 @@ class LinkProvider:
         url = self.get_url(target)
         return linked(url, title)
 
-    def get_url(self, target: LinkableType) -> str:  # type: ignore  # noqa: PLR0911
+    def get_url(self, target: LinkableType) -> str:  # noqa: PLR0911
         """Get a url for given target.
 
         Target can be a class, a module, a MkPage, MkNav or a string.

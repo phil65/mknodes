@@ -14,7 +14,7 @@ from mknodes.utils import log
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Generator, Iterable
     import os
 
     from mknodes.inputs.kinds import InputKind
@@ -96,7 +96,7 @@ _pass: contextvars.ContextVar[RenderPass | None] = contextvars.ContextVar(
 
 
 @contextlib.contextmanager
-def render_pass(render: RenderPass | None = None) -> Iterator[RenderPass]:
+def render_pass(render: RenderPass | None = None) -> Generator[RenderPass]:
     """Render inside the block without fetching: missing inputs raise `InputPendingError`.
 
     The missing inputs get recorded in the yielded `RenderPass` (also from worker
@@ -440,7 +440,7 @@ def get_input(kind: str, **params: Any) -> Any:
 
 
 @contextlib.contextmanager
-def use_store(store: InputStore) -> Iterator[InputStore]:
+def use_store(store: InputStore) -> Generator[InputStore]:
     """Make given store the active one (process-wide, also for worker threads)."""
     global _active
     old, _active = _active, store

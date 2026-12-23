@@ -101,7 +101,7 @@ class MkPyodideTerminal(mknode.MkNode):
         resources.JSFile(XTERM_JS, is_library=True),
         resources.JSFile(XTERM_FIT, is_library=True),
         resources.JSFile(PYODIDE_JS, is_library=True),
-        resources.JSText(INIT_SCRIPT, "pyodide-terminal.js"),  # type: ignore[list-item]
+        resources.JSText(INIT_SCRIPT, "pyodide-terminal.js"),
     ]
     CSS = [resources.CSSFile(XTERM_CSS)]
 

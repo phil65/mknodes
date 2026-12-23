@@ -91,7 +91,6 @@ class YamlFile(ConfigFile):
             storage_options=storage_options or {},
             resolve_inherit=True,
         )
-        # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

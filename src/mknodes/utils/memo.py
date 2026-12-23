@@ -19,7 +19,7 @@ def memoize_on[T](*attrs: str) -> Callable[[Callable[[Any], T]], Callable[[Any],
     """
 
     def decorator(method: Callable[[Any], T]) -> Callable[[Any], T]:
-        slot = f"_memo_{method.__name__}"
+        slot = f"_memo_{method.__name__}"  # ty: ignore[missing-attribute]
 
         @functools.wraps(method)
         def wrapper(self: Any) -> T:
