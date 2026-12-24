@@ -103,7 +103,8 @@ class MkImage(mknode.MkNode):
         if self.lazy:
             markdown_link += "{ loading=lazy }"
         if self.target:
-            markdown_link = f"[{markdown_link}]({self.get_url()})"
+            url = self.ctx.links.get_url(self.target, from_page=self.parent_page)
+            markdown_link = f"[{markdown_link}]({url})"
         return markdown_link
 
 

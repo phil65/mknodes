@@ -58,14 +58,21 @@ class MkLink(mknode.MkNode):
         return icons.get_emoji_slug(self._icon) if self._icon else ""
 
     def get_url(self) -> str:
+        """Return the URL for a Markdown link on the page of this node."""
         if isinstance(self.target, str) and helpers.is_url(self.target):
             return self.target  # no project context needed
-        return self.ctx.links.get_url(self.target)
+        return self.ctx.links.get_url(self.target, from_page=self.parent_page)
 
     def get_title(self) -> str:
-        return self._title or self.get_url()
+        if self._title:
+            return self._title
+        if isinstance(self.target, str) and helpers.is_url(self.target):
+            return self.target
+        return self.ctx.links.get_url(self.target)
 
     def to_md_unprocessed(self) -> str:
         prefix = f"{self.icon} " if self.icon else ""
+        if not (url := self.get_url()):  # e.g. a nav without pages
+            return f"{prefix}{self.get_title()}"
         tooltip = f" {self.tooltip!r}" if self.tooltip else ""
-        return f"[{prefix}{self.get_title()}]({self.get_url()}{tooltip})"
+        return f"[{prefix}{self.get_title()}]({url}{tooltip})"

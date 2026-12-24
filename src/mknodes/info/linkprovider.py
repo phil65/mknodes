@@ -14,7 +14,7 @@ import griffe
 
 from mknodes import paths
 from mknodes.info import packageregistry
-from mknodes.utils import helpers, inventorymanager, log
+from mknodes.utils import helpers, inventorymanager, linkreplacer, log
 
 
 logger = log.get_logger(__name__)
@@ -60,6 +60,23 @@ def linked(identifier: str, title: str | None = None) -> str:
     return f"[{title or identifier}]({url})"
 
 
+def _find_page(nav: mk.MkNav) -> mk.MkPage | None:
+    """Return the page to show for a nav: its index page, else the first page below it."""
+    import mknodes as mk
+
+    items = nav.get_children()  # (an `MkDoc` creates its pages now)
+    if nav.index_page:  # an index page without content doesn't get built
+        return nav.index_page
+    for item in items:
+        match item:
+            case mk.MkNav():
+                if (page := _find_page(item)) is not None:  # (pages without content are falsy)
+                    return page
+            case mk.MkPage() if item.resolved_metadata.inclusion_level is not False:
+                return item
+    return None
+
+
 def _page_path(target: str) -> str:
     """Return the link for a page name / path: `page` -> `page.md`, `page#a` -> `page.md#a`.
 
@@ -82,12 +99,12 @@ class LinkProvider:
         """Constructor.
 
         Args:
-            base_url: Base URL of the website
+            base_url: Base URL of the website (a missing trailing slash gets added)
             use_directory_urls: Use directory-style URLS
             include_stdlib: Load the stdlib inventory file on init
         """
         self.inv_manager = inventorymanager.InventoryManager()
-        self.base_url = base_url
+        self.base_url = f"{base_url.rstrip('/')}/" if base_url else ""
         self.excludes: set[str] = set()
         self.use_directory_urls = use_directory_urls
         self.object_pages: dict[str, mk.MkPage] = {}
@@ -131,12 +148,7 @@ class LinkProvider:
         """
         if (page := self.object_pages.get(dotted_path)) is None:
             return None
-        if from_page is None:
-            return self.url_for_page(page)
-        start = posixpath.dirname(from_page.resolved_file_path)
-        path = posixpath.relpath(page.resolved_file_path, start or ".")
-        # always include a folder part, bare `file.md` links get rewritten by link replacers
-        return path if "/" in path else f"./{path}"
+        return self.url_for_page(page, from_page)
 
     def add_inv_file(self, path: str | os.PathLike[str], base_url: str | None = None) -> None:
         """Add an inventory file to the inventory manager.
@@ -253,26 +265,34 @@ class LinkProvider:
             return linked(url, qual_name)
         return linked(qual_name)
 
-    def url_for_nav(self, nav: mk.MkNav) -> str:
-        """Return the final URL for given MkNav.
+    def url_for_nav(self, nav: mk.MkNav, from_page: mk.MkPage | None = None) -> str:
+        """Return the URL of the index page of given MkNav (else of its first page).
+
+        Returns an empty string for a nav without pages.
 
         Args:
             nav: The Nav to link to
+            from_page: The page the link will be placed on (see `url_for_page`)
         """
-        if nav.index_page is not None:
-            path = nav.index_page.resolved_file_path
-            path = path.removesuffix(".md") + ".html"
-        else:
-            path = nav.resolved_file_path
-        return self.base_url + path
+        page = _find_page(nav)
+        return self.url_for_page(page, from_page) if page is not None else ""
 
-    def url_for_page(self, page: mk.MkPage) -> str:
-        """Return the final URL for given MkPage.
+    def url_for_page(self, page: mk.MkPage, from_page: mk.MkPage | None = None) -> str:
+        """Return the URL for given MkPage.
+
+        Relative to `from_page` (as a `.md` path the site engine resolves) if given,
+        otherwise the final URL of the page.
 
         Args:
             page: The Page to link to
+            from_page: The page the link will be placed on (as a Markdown link)
         """
-        stem = page.resolved_file_path.removesuffix(".md")
+        if from_page is not None:
+            start = posixpath.dirname(from_page.resolved_file_path)
+            path = posixpath.relpath(page.resolved_file_path, start or ".")
+            # always include a folder part, bare `file.md` links get rewritten by link replacers
+            return linkreplacer.quote_path(path if "/" in path else f"./{path}")
+        stem = linkreplacer.quote_path(page.resolved_file_path.removesuffix(".md"))
         if not self.use_directory_urls:
             return f"{self.base_url}{stem}.html"
         # Index pages are served at their folder (`Section/index.md` -> `Section/`).
@@ -281,11 +301,12 @@ class LinkProvider:
             return f"{self.base_url}{folder}/" if folder else (self.base_url or "./")
         return f"{self.base_url}{stem}/"
 
-    def url_for_header(self, header: mk.MkHeader) -> str:
-        """Return the final URL for given MkHeader.
+    def url_for_header(self, header: mk.MkHeader, from_page: mk.MkPage | None = None) -> str:
+        """Return the URL for given MkHeader.
 
         Args:
             header: The Header to link to
+            from_page: The page the link will be placed on (see `url_for_page`)
         """
         page = header.parent_page
         if page is None:
@@ -294,7 +315,7 @@ class LinkProvider:
         from mknodes import rendering
 
         suffix = "#" + rendering.current().heading_anchor(header.get_text())
-        return self.url_for_page(page) + suffix
+        return self.url_for_page(page, from_page) + suffix
 
     def get_link(
         self,
@@ -302,7 +323,7 @@ class LinkProvider:
         title: str | None = None,
         from_page: mk.MkPage | None = None,
     ):
-        """Return a markdown link for given target.
+        """Return a markdown link for given target (the title only if there is no URL).
 
         Target can be a class, a module, a MkPage, MkNav or a string.
 
@@ -315,30 +336,39 @@ class LinkProvider:
             return self.link_for_klass(target, from_page=from_page)
         if isinstance(target, types.ModuleType) and not title:
             return self.link_for_module(target, from_page=from_page)
-        url = self.get_url(target)
-        return linked(url, title)
+        url = self.get_url(target, from_page=from_page)
+        title = title or self.get_url(target)
+        return linked(url, title) if url else title
 
-    def get_url(self, target: LinkableType) -> str:  # noqa: PLR0911
+    def get_url(  # noqa: PLR0911
+        self,
+        target: LinkableType,
+        from_page: mk.MkPage | None = None,
+    ) -> str:
         """Get a url for given target.
 
         Target can be a class, a module, a MkPage, MkNav or a string.
+        Without `from_page`, own pages have their final URL. With it, it is a path
+        relative to that page which only works in Markdown links: the site engine turns
+        it into the URL.
 
         Args:
             target: The thing to link to
+            from_page: Page the link is for (to create relative links to own pages)
         """
         import mknodes as mk
 
         match target:
             case mk.MkPage():
-                return self.url_for_page(target)
+                return self.url_for_page(target, from_page)
             case mk.MkNav():
-                return self.url_for_nav(target)
+                return self.url_for_nav(target, from_page)
             case mk.MkHeader():
-                return self.url_for_header(target)
+                return self.url_for_header(target, from_page)
             case type():
-                return self.url_for_klass(target) or ""
+                return self.url_for_klass(target, from_page=from_page) or ""
             case types.ModuleType():
-                return self.url_for_module(target) or ""
+                return self.url_for_module(target, from_page=from_page) or ""
             case str() if target.startswith("/"):
                 return self.base_url.rstrip("/") + target
             case str() if helpers.is_url(target):
@@ -346,7 +376,7 @@ class LinkProvider:
             case str() if target in mk.MkNode._name_registry:
                 node = mk.MkNode.get_node(target)
                 if isinstance(node, mk.MkPage | mk.MkNav):
-                    return self.get_url(node)
+                    return self.get_url(node, from_page)
                 msg = f"Cannot get link for {node!r}"
                 raise TypeError(msg)
             case str() if target:
