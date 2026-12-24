@@ -60,7 +60,7 @@ class MkDoc(mknav.MkNav):
         self.filter_by___all__ = filter_by___all__
         self._exclude = exclude_modules or []
         self._scope: apiscope.ApiScope | None = None
-        self._doc_children: list[Any] | None = None
+        self._populated = False
         # self.root_path = pathlib.Path(f"./{self.module_name}")
         super().__init__(**kwargs)
         self.title = section_name or self.module_name
@@ -86,24 +86,25 @@ class MkDoc(mknav.MkNav):
         return self._scope
 
     def get_children(self):
-        """Return computed children for module documentation.
+        """Return the computed module documentation and the items added by the user.
 
         Class pages are put below the module defining the class, so the URL of class
         `Klass` of module `pkg.sub` is `<section>/sub/Klass/`, the module page is
         `<section>/sub/`. See `mknodes.navs.apiscope` for the rules.
         """
-        if self.module is None:
-            return []
-        if self._doc_children is not None:
-            return self._doc_children
+        if self.module is not None and not self._populated:
+            self._add_module_docs(self.module)
+            self._populated = True
+        return super().get_children()
+
+    def _add_module_docs(self, module: types.ModuleType) -> None:
+        """Add the pages of the module, and navs for its submodules."""
         scope = self.scope
         assert scope is not None
-        mod_name = self.module.__name__
+        mod_name = module.__name__
         klasses = scope.classes_for(mod_name)
-        pages = [
-            self.add_class_page(klass=klass, path=scope.page_names[klass]) for klass in klasses
-        ]
-        navs = []
+        for klass in klasses:
+            self.add_class_page(klass=klass, path=scope.page_names[klass])
         for submod_name in scope.children.get(mod_name, []):
             nav = MkDoc(
                 scope.modules[submod_name],
@@ -117,9 +118,8 @@ class MkDoc(mknav.MkNav):
             )
             nav._scope = scope
             self.nav.register(nav)
-            navs.append(nav)
         page = mkmodulepage.MkModulePage(
-            module=self.module,
+            module=module,
             title=self.module_name,
             is_index=True,
             klasses=klasses,
@@ -129,8 +129,6 @@ class MkDoc(mknav.MkNav):
         )
         self.index_page = page
         self.ctx.links.register_object_page(mod_name, page)
-        self._doc_children = [*pages, *navs, page]
-        return self._doc_children
 
     @property
     def module(self):

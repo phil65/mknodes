@@ -6,6 +6,7 @@ import textwrap
 import pytest
 
 import mknodes as mk
+from mknodes.build import DocBuilder
 from mknodes.navs import apiscope
 
 
@@ -277,6 +278,26 @@ def test_exclude_modules(pkg):
     pages = _class_pages(doc_excl)
     assert pages["apidocpkg.sub.impl.Foo"] == "apidocpkg/Foo.md"  # re-exported by root
     assert "apidocpkg.sub._private.SubOrphan" not in pages
+
+
+def test_added_pages_are_rendered(pkg):
+    nav = mk.MkNav()
+    doc = nav.add_doc(pkg, section_name="API")
+    doc.add_class_page(sys.modules["apidocpkg._impl"].Orphan)
+    extra = mk.MkPage("Extra")
+    extra += "extra body"
+    doc += extra
+    output = DocBuilder().build(nav)
+    assert "extra body" in output.pages["API/extra.md"]
+    assert {i.target for i in output.nav[0].children} == set(output.pages)
+    assert {"API/index.md", "API/Orphan.md", "API/Defined.md"} < set(output.pages)
+
+
+def test_pages_added_without_module():
+    doc = mk.MkDoc(section_name="API")
+    assert doc.module is None
+    page = doc.add_page("Extra")
+    assert doc.get_children() == [page]
 
 
 if __name__ == "__main__":
