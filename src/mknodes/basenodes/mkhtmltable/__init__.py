@@ -1,5 +1,7 @@
+import html
+
 from mknodes.basenodes import mkbasetable
-from mknodes.utils import log, xmlhelpers as xml
+from mknodes.utils import log
 
 
 logger = log.get_logger(__name__)
@@ -14,24 +16,18 @@ class MkHtmlTable(mkbasetable.MkBaseTable):
 
     STATUS = "new"
 
-    def get_element(self) -> xml.Table | None:
+    def to_md_unprocessed(self) -> str:
         table_data = self.data  # property
         if not any(table_data[k] for k in table_data):
-            return None
-        root = xml.Table(markdown=True)
-        data = [[str(k) for k in row] for row in self.iter_rows()]
-        headers = list(table_data.keys())
-        data.insert(0, headers)
-        for items in data:
-            tr = xml.Tr(parent=root)
-            for item in items:
-                td = xml.Td(parent=tr)
-                td.text = "\n" + item + "\n"
-        return root
-
-    def to_md_unprocessed(self) -> str:
-        root = self.get_element()
-        return root.to_string(space="") if root is not None else ""
+            return ""
+        # The cells are Markdown (parsed due to `markdown="1"`), so they don't get escaped.
+        rows = [[html.escape(str(k), quote=False) for k in table_data]]
+        rows += [[str(item) for item in row] for row in self.iter_rows()]
+        lines = ['<table markdown="1">']
+        for row in rows:
+            lines += ["<tr>", *(f"<td>\n{item}\n</td>" for item in row), "</tr>"]
+        lines.append("</table>")
+        return "\n".join(lines)
 
 
 if __name__ == "__main__":

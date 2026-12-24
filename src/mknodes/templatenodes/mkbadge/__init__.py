@@ -131,7 +131,7 @@ class MkBadge(mkimage.MkImage):
     def get_data(self) -> str:
         return get_badge(
             label=self.label,
-            value=self.value,
+            value=self.value or "",
             font_size=self.font_size,
             font_name=self.font_name,
             num_padding_chars=self.num_padding_chars,

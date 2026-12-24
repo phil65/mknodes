@@ -47,7 +47,7 @@ class MkFootNote(mkcontainer.MkContainer):
         child_contents = [renderer.render_child(item) for item in items]
         child_markdowns = [content.markdown for content in child_contents]
 
-        item_str = "\n".join(child_markdowns)
+        item_str = self.block_separator.join(child_markdowns)
         indented = textwrap.indent(item_str, "    ")
         md = f"[^{self.num}]:\n{indented}\n"
 

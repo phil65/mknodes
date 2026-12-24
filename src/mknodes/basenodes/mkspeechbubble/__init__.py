@@ -1,7 +1,7 @@
 from typing import Any, Literal, TYPE_CHECKING
 
 from mknodes.basenodes import mkcontainer
-from mknodes.utils import log, resources, xmlhelpers as xml
+from mknodes.utils import log, resources
 
 if TYPE_CHECKING:
     from mknodes.basenodes import mknode
@@ -26,15 +26,11 @@ class MkSpeechBubble(mkcontainer.MkContainer):
         self.arrow = arrow
         super().__init__(content=content or [], **kwargs)
 
-    def get_element(self) -> xml.Div:
-        klass = f"speech {self.arrow}" if self.arrow else "speech"
-        root = xml.Div(klass, markdown=True)
-        root.text = "\n" + super().to_md_unprocessed() + "\n"
-        return root
-
     def to_md_unprocessed(self) -> str:
-        element = self.get_element()
-        return element.to_string()
+        klass = f"speech {self.arrow}" if self.arrow else "speech"
+        # The content is Markdown (parsed due to `markdown="1"`), so it doesn't get escaped.
+        text = super().to_md_unprocessed()
+        return f'<div class="{klass}" markdown="1">\n{text}\n</div>'
 
 
 if __name__ == "__main__":
