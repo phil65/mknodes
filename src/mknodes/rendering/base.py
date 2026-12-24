@@ -169,7 +169,19 @@ class Renderer:
         """Render a child node: content with the node's processors applied."""
         content = self.render(node)
         content.markdown = self.process(node, content.markdown)
+        content.resources.merge(self.attached_resources(node))
         return content
+
+    def attached_resources(self, node: mknode.MkNode) -> resources.Resources:
+        """Return the resources of the annotations and footnotes of given node.
+
+        The processors only add their Markdown, so `render` doesn't include them.
+        """
+        req = resources.Resources()
+        for notes in (node.annotations, getattr(node, "footnotes", None)):
+            if notes:
+                req.merge(self.render(notes).resources)
+        return req
 
     def render_children(
         self,

@@ -267,10 +267,11 @@ class MkPage(mkcontainer.MkContainer):
 
     def get_processors(self) -> list[processors.TextProcessor]:
         """Override base MkNode processors."""
+        # The front matter goes last: it must stay at the start of the file.
         return [
-            processors.PrependMetadataProcessor(self),
-            processors.FootNotesProcessor(self),
             processors.AnnotationProcessor(self),
+            processors.FootNotesProcessor(self),
+            processors.PrependMetadataProcessor(self),
         ]
 
 

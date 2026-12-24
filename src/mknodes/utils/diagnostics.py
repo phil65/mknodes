@@ -33,7 +33,7 @@ logger = log.get_logger(__name__)
 
 FILE_ENV_VAR = "MKNODES_DIAGNOSTICS_FILE"
 
-type DiagnosticKind = Literal["node", "mknodes-block", "exec", "fence", "reference"]
+type DiagnosticKind = Literal["node", "mknodes-block", "exec", "fence", "reference", "page"]
 
 # Path of the page being rendered (used when a report doesn't name a page).
 current_page: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -53,7 +53,7 @@ class Diagnostic:
     """A problem found while building the docs."""
 
     kind: DiagnosticKind | str
-    """What failed (`node`, `mknodes-block`, `exec`, `fence`, `reference`)."""
+    """What failed (`node`, `mknodes-block`, `exec`, `fence`, `reference`, `page`)."""
     message: str
     """Description of the problem (error type and message)."""
     page: str | None = None
@@ -94,7 +94,7 @@ def report(
     """Report a problem: log a warning and add it to all active collectors.
 
     Args:
-        kind: What failed (`node`, `mknodes-block`, `exec`, `fence`, `reference`)
+        kind: What failed (`node`, `mknodes-block`, `exec`, `fence`, `reference`, `page`)
         message: Description of the problem
         page: Page path (default: the page being rendered, if known)
         location: Where on the page (line, node, first line of the block)

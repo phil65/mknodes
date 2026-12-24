@@ -214,10 +214,10 @@ class NodeEnvironmentBase:
         don't need to render their children again for them.
         """
         renderer = rendering.current()
-        content = renderer.render(node)
+        content = renderer.render_child(node)
         if not renderer.supports(type(node)) and (collector := _collector.get()) is not None:
             collector.resources[id(node)] = content.resources
-        return renderer.process(node, content.markdown)
+        return content.markdown
 
     def _string_filter(self, value: Any) -> str:
         """`string` filter: nodes get rendered like `{{ node }}`."""
