@@ -7,6 +7,7 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
+import git
 import yamling
 
 from mknodes import inputs
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
 
     from mknodes.data import commitconventions
     from mknodes.data.tools import Tool
-    from mknodes.info import packageinfo
+    from mknodes.info import gitrepository, packageinfo
 
 logger = log.get_logger(__name__)
 
@@ -71,11 +72,16 @@ class FolderInfo:
         """Constructor.
 
         Args:
-            path: Path to the repo.
+            path: Path to the repo (or to a local folder without git).
         """
         # packagehelpers.install_or_import(mod_name)
-        self.git = reporegistry.get_repo(path or ".")
-        self.path = pathlib.Path(self.git.working_dir)
+        self.git: gitrepository.GitRepository | None = None
+        try:
+            self.git = reporegistry.get_repo(path or ".")
+        except git.InvalidGitRepositoryError:  # a folder without git
+            self.path = pathlib.Path(path or ".").resolve()
+        else:
+            self.path = pathlib.Path(self.git.working_dir)
         self.pyproject = pyproject.PyProject(self.path)
         self.mkdocs_config = mkdocsconfigfile.MkDocsConfigFile()
         if (mk_path := self.path / "mkdocs.yml").exists():
@@ -86,11 +92,16 @@ class FolderInfo:
     def __fspath__(self):
         return str(self.path)
 
+    @property
+    def local_name(self) -> str:
+        """Name of the git repository, or of the folder if it has no git."""
+        return self.git.repo_name if self.git is not None else self.path.name
+
     @functools.cached_property
     def layout(self) -> projectlayout.ProjectLayout:
         """Distribution name, import packages and source layout of the project."""
         return projectlayout.ProjectLayout.resolve(
-            self.path, self.pyproject.data, fallback_name=self.git.repo_name
+            self.path, self.pyproject.data, fallback_name=self.local_name
         )
 
     @functools.cached_property
@@ -172,7 +183,7 @@ class FolderInfo:
         urls = self.pyproject.project.get("urls") or {}
         if url := projectlayout.repository_url_from_urls(urls):
             return url
-        if url := self.git.repo_url:
+        if self.git is not None and (url := self.git.repo_url):
             return url
         if url := self.info.repository_url:
             return url
@@ -191,7 +202,7 @@ class FolderInfo:
         """Return the name of the remote repository (falls back to the local repo name)."""
         if match := GITHUB_REGEX.match(self.repository_url or ""):
             return match.group(2)
-        return self.git.repo_name
+        return self.local_name
 
     @functools.cached_property
     def inventory_url(self) -> str | None:
