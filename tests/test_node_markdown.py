@@ -238,3 +238,14 @@ def test_effect_in_template():
     html = mk.MkText(text, render_jinja=True).to_html()
     assert html.startswith('<p class="parallax_')
     assert "{:" not in html
+
+
+@pytest.mark.parametrize(("optional", "label"), [(True, "no"), (False, "yes"), (None, None)])
+def test_config_setting(optional: bool | None, label: str | None):
+    node = mk.MkConfigSetting("path", "Some *text*", setting={"a": 1}, optional=optional)
+    html = node.to_html()
+    assert "<dt><strong><code>path</code></strong></dt>" in html
+    assert "<p>Some <em>text</em></p>" in html
+    assert (f"Required: <code>{label}</code>" in html) is (label is not None)
+    assert ("Required" in html) is (label is not None)
+    assert "def_list" in node.get_content().resources.markdown_extensions
