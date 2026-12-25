@@ -58,5 +58,17 @@ def test_custom_pyodide_version() -> None:
     assert mkpyodide.PYODIDE_JS not in content_js_links
 
 
+def test_default_terminal_id_is_deterministic() -> None:
+    first = mkpyodide.MkPyodideTerminal("print('hello')")
+    second = mkpyodide.MkPyodideTerminal("print('hello')")
+    different = mkpyodide.MkPyodideTerminal("print('world')")
+    explicit = mkpyodide.MkPyodideTerminal("print('hello')", terminal_id="custom-id")
+
+    assert first.terminal_id == second.terminal_id
+    assert first.to_markdown() == second.to_markdown()
+    assert first.terminal_id != different.terminal_id
+    assert explicit.terminal_id == "custom-id"
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
