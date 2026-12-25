@@ -138,3 +138,31 @@ def test_definition_list_with_several_entries():
         "<dl><dt>A</dt><dd>one</dd><dt>B</dt><dd><p>two</p><p>three</p></dd>"
         "<dt>C</dt><dd>four</dd></dl>"
     )
+
+
+@pytest.mark.parametrize(("ordered", "tag"), [(False, "ul"), (True, "ol")])
+def test_list_items_with_blocks(ordered: bool, tag: str):
+    def convert(*items: object) -> str:
+        node = mk.MkContainer([mk.MkList(list(items), ordered=ordered)])
+        return "".join(node.to_html().split("\n"))
+
+    admonition = (
+        '<div class="admonition info"><p class="admonition-title">Info</p><p>Nested!</p></div>'
+    )
+    html = convert("first", mk.MkAdmonition("Nested!"), "last")
+    assert html == (
+        f"<{tag}><li><p>first</p></li><li>{admonition}</li><li><p>last</p></li></{tag}>"
+    )
+    html = convert(mk.MkCode("x\n\ny", language="text", linenums=None), "last")
+    assert "<pre>" in html
+    assert html.endswith(f"</code></pre></div></li><li><p>last</p></li></{tag}>")
+    html = convert(mk.MkContainer(["Step:", mk.MkAdmonition("Nested!")]), mk.MkList(["a", "b"]))
+    assert html == (
+        f"<{tag}><li><p>Step:</p>{admonition}</li><li><ul><li>a</li><li>b</li></ul></li></{tag}>"
+    )
+
+
+def test_list_items_without_blocks_stay_together():
+    assert mk.MkList(["a", "b\nc", "d"]).to_markdown() == "  * a\n  * b\n    c\n  * d\n"
+    node = mk.MkList([mk.MkAdmonition("Nested!"), "b"])  # CommonMark needs another layout
+    assert node.to_markdown(flavor="github") == "  * > [!NOTE]\n    > Nested!\n  * b\n"
