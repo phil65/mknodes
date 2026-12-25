@@ -124,6 +124,7 @@ class MdbookWriter(Writer):
 
     name = "mdbook"
     flavor = "mdbook"
+    resolves_html_links = True
 
     @property
     def book_dir(self) -> pathlib.Path:
@@ -147,12 +148,11 @@ class MdbookWriter(Writer):
         return isinstance(preprocessors, dict) and "admonish" in preprocessors
 
     def get_renderer(self) -> Renderer:
-        from mknodes import rendering
         from mknodes.rendering.mdbook import MdbookRenderer
 
-        renderer = rendering.get_renderer(self.resolved_flavor)
+        renderer = super().get_renderer()
         if isinstance(renderer, MdbookRenderer) and self.uses_admonish:
-            return MdbookRenderer(admonish=True)
+            renderer.admonish = True
         return renderer
 
     def write(self, output: BuildOutput) -> pathlib.Path:

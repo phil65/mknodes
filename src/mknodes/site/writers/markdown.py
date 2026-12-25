@@ -30,6 +30,7 @@ class MarkdownWriter(Writer):
 
     name = "markdown"
     flavor = "github"
+    resolves_html_links = True  # (GitHub does)
 
     def write(self, output: BuildOutput) -> pathlib.Path:
         gen_dir = self.settings.resolved_generated_dir

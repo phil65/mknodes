@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from jinjarope import htmlfilters, utils
 
+from mknodes import rendering
 from mknodes.basenodes import mknode
 from mknodes.mdlib import mdconverter
 from mknodes.utils import resources
@@ -12,7 +13,6 @@ if TYPE_CHECKING:
     import markdown
 
     import mknodes as mk
-    from mknodes import rendering
 
 
 BlockStr = Literal[
@@ -110,7 +110,10 @@ class HtmlBlock(BaseBlock):
             match i:
                 case mk.MkNode():
                     i.parent = self.parent
-                    result += instance.convert(str(i))
+                    # (No site engine resolves links in templates.)
+                    with rendering.use(rendering.MaterialRenderer()), rendering.html_output():
+                        markdown = str(i)
+                    result += instance.convert(markdown)
                 case _:
                     result += str(i)
             result += "\n"

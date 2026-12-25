@@ -33,6 +33,19 @@ def test_code_is_not_changed():
     assert result == f"[a](dev/a.md)\n\n{code}[a](dev/a.md)\n"
 
 
+def test_closing_fence_can_be_longer():
+    replacer = linkreplacer.LinkReplacer()
+    replacer.mapping["a.md"].append("dev/a.md")
+    code = "```\n[a](a.md)\n````\n"
+    result = f"{code}[a](dev/a.md)\n"
+    assert replacer.replace(f"{code}[a](a.md)\n", "index.md") == result
+    other = "\n```py\n[a](a.md)\n```\n"
+    assert replacer.replace(f"{code}[a](a.md)\n{other}", "index.md") == result + other
+    # The block goes on if the same fence follows (`pymdownx.superfences`).
+    code = "```\n````\n[a](a.md)\n````\n```\n"
+    assert replacer.replace(f"{code}[a](a.md)", "index.md") == f"{code}[a](dev/a.md)"
+
+
 def test_special_characters_get_encoded():
     replacer = linkreplacer.LinkReplacer()
     replacer.mapping["a.md"].append("My Section/C# (x)/a.md")

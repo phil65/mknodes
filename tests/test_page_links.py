@@ -6,6 +6,8 @@ import mknodes as mk
 from mknodes.build import DocBuilder
 from mknodes.info import contexts
 from mknodes.info.linkprovider import LinkProvider
+from mknodes.site.settings import GeneratorSettings
+from mknodes.site.writers import get_writer
 
 
 def _create_root(base_url: str = "") -> mk.MkNav:
@@ -48,6 +50,68 @@ def test_image_links_are_relative_to_the_page():
     page = root.add_nav("Other").add_page("Src")
     page += image
     assert image.to_markdown() == "[![](https://example.org/a.png)](../Guide/target.md)"
+
+
+@pytest.mark.parametrize(
+    ("base_url", "use_directory_urls", "prefix", "page_path", "home_path"),
+    [
+        ("https://x.org/", True, "https://x.org/", "Guide/target/", ""),
+        ("https://x.org/", False, "https://x.org/", "Guide/target.html", "index.html"),
+        ("", True, "../../", "Guide/target/", ""),
+        ("", False, "../", "Guide/target.html", "index.html"),
+    ],
+)
+def test_links_in_html_are_urls(
+    base_url: str,
+    use_directory_urls: bool,
+    prefix: str,
+    page_path: str,
+    home_path: str,
+):
+    """The site engine doesn't resolve `.md` paths if mknodes writes the HTML itself."""
+    root = _create_root(base_url)
+    root.ctx.links.use_directory_urls = use_directory_urls
+    home = root.index_page
+    target = root.nav["Guide"].nav["Target"]
+    page = root.add_nav("Other").add_page("Src")
+    timeline = mk.MkTimeline()
+    timeline.add_item("Link", mk.MkLink(target, "timeline"))
+    timeline.add_item("Header", mk.MkLink(target.get_items()[0], "header"))
+    # Jinja text as Markdown and as HTML: every kind of output needs its own link.
+    text = "{{ target | get_link('template') }}"
+    template = mk.MkText(text, render_jinja=True, variables={"target": target})
+    timeline.add_item("Template", template)
+    page += template
+    page += timeline
+    page += mk.MkText("{{ link | to_html }}", render_jinja=True)
+    page.get_items()[-1].variables["link"] = mk.MkLink(target, "filter", parent=page)
+    page.template.announcement_bar = mk.MkLink(target, "bar")
+    page.template.hero.content = mk.MkLink(home, "hero")
+    output = DocBuilder().build(root)
+    markdown = output.pages["Other/src.md"]
+    assert "[template](../Guide/target.md)" in markdown
+    for title in ("timeline", "template", "filter"):
+        assert f'<a href="{prefix}{page_path}">{title}</a>' in markdown
+    assert f'<a href="{prefix}{page_path}#some-head">header</a>' in markdown
+    html = output.templates["Other/src.html"]
+    assert f'<a href="{prefix}{page_path}">bar</a>' in html
+    assert f'<a href="{prefix}{home_path}">hero</a>' in html
+
+
+@pytest.mark.parametrize("engine", ["zensical", "mkdocs", "mdbook", "markdown", "sphinx"])
+def test_links_in_html_for_engine(engine: str):
+    renderer = get_writer(engine)(GeneratorSettings()).get_renderer()
+    root = _create_root()
+    target = root.nav["Guide"].nav["Target"]
+    page = root.add_nav("Other").add_page("Src")
+    page += mk.MkText("{{ link | to_html }}", render_jinja=True)
+    page.get_items()[-1].variables["link"] = mk.MkLink(target, "html", parent=page)
+    page.template.announcement_bar = mk.MkLink(target, "bar")
+    output = DocBuilder(flavor=renderer).build(root)
+    resolves = engine in {"zensical", "mdbook", "markdown"}
+    url = "../Guide/target.md" if resolves else "../../Guide/target/"
+    assert f'<a href="{url}">html</a>' in output.pages["Other/src.md"]
+    assert '<a href="../../Guide/target/">bar</a>' in output.templates["Other/src.html"]
 
 
 def test_links_without_page_are_final_urls():

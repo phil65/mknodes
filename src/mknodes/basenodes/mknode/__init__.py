@@ -676,7 +676,7 @@ class MkNode:
             flavor: Markdown flavour (renderer name like `"github"` or a `Renderer`).
         """
         renderer = rendering.get_renderer(flavor)
-        with rendering.use(renderer):
+        with rendering.use(renderer), rendering.html_output():
             md = self.to_markdown()
             reqs = self.get_resources()
         return renderer.to_html(md, reqs)

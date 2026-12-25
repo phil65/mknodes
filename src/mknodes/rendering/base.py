@@ -47,6 +47,8 @@ class Renderer:
     """Flavour name."""
     template_key: ClassVar[str | None] = None
     """`[output.<key>]` section of node files whose template serves as a rule."""
+    resolves_html_links: bool = False
+    """Whether the site engine also resolves `.md` links written as HTML (set by writers)."""
     _rules: ClassVar[dict[type, Rule]] = {}
     _lookup_cache: ClassVar[dict[tuple[type[Renderer], type], Rule | None]] = {}
 
@@ -242,6 +244,31 @@ def use(renderer: Renderer) -> Generator[Renderer]:
         yield renderer
     finally:
         _current.reset(token)
+
+
+# Whether mknodes itself turns the Markdown currently rendered into HTML.
+_html_output: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "mknodes_html_output",
+    default=False,
+)
+
+
+@contextlib.contextmanager
+def html_output() -> Generator[None]:
+    """Mark that mknodes itself turns the Markdown rendered inside the context into HTML."""
+    token = _html_output.set(True)
+    try:
+        yield
+    finally:
+        _html_output.reset(token)
+
+
+def needs_page_urls() -> bool:
+    """Return whether links rendered now need the URL of a page instead of its `.md` path.
+
+    Site engines resolve the paths in Markdown, but most of them don't in HTML.
+    """
+    return _html_output.get() and not current().resolves_html_links
 
 
 # Jinja environment of the page currently rendered for a later Jinja pass (or None).

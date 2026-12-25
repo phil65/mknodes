@@ -136,6 +136,8 @@ class Writer:
     name: str = ""
     flavor: str = "material"
     """Markdown flavour the engine renders (used unless the `flavor` setting is set)."""
+    resolves_html_links: bool = False
+    """Whether the engine also resolves links to `.md` files in the HTML code of pages."""
 
     def __init__(self, settings: GeneratorSettings) -> None:
         self.settings = settings
@@ -168,7 +170,9 @@ class Writer:
         """Return the renderer for the resolved flavour (writers may configure it)."""
         from mknodes import rendering
 
-        return rendering.get_renderer(self.resolved_flavor)
+        renderer = rendering.get_renderer(self.resolved_flavor)
+        renderer.resolves_html_links = self.resolves_html_links
+        return renderer
 
     def _mirror_docs(
         self,

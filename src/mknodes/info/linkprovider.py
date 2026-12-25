@@ -281,25 +281,42 @@ class LinkProvider:
         """Return the URL for given MkPage.
 
         Relative to `from_page` (as a `.md` path the site engine resolves) if given,
-        otherwise the final URL of the page.
+        otherwise the final URL of the page. Links which the engine doesn't resolve
+        (`rendering.needs_page_urls()`) also get the URL, relative without a base URL.
 
         Args:
             page: The Page to link to
             from_page: The page the link will be placed on (as a Markdown link)
         """
-        if from_page is not None:
+        from mknodes import rendering
+
+        if from_page is not None and rendering.needs_page_urls():
+            if not self.base_url:
+                return self._relative_url(self._site_path(page), self._site_path(from_page))
+        elif from_page is not None:
             start = posixpath.dirname(from_page.resolved_file_path)
             path = posixpath.relpath(page.resolved_file_path, start or ".")
             # always include a folder part, bare `file.md` links get rewritten by link replacers
             return linkreplacer.quote_path(path if "/" in path else f"./{path}")
+        return f"{self.base_url}{self._site_path(page)}" or "./"
+
+    def _site_path(self, page: mk.MkPage) -> str:
+        """Return the path of a page on the website (empty for the start page)."""
         stem = linkreplacer.quote_path(page.resolved_file_path.removesuffix(".md"))
         if not self.use_directory_urls:
-            return f"{self.base_url}{stem}.html"
+            return f"{stem}.html"
         # Index pages are served at their folder (`Section/index.md` -> `Section/`).
         folder, _, name = stem.rpartition("/")
         if name in {"index", "README"}:
-            return f"{self.base_url}{folder}/" if folder else (self.base_url or "./")
-        return f"{self.base_url}{stem}/"
+            return f"{folder}/" if folder else ""
+        return f"{stem}/"
+
+    @staticmethod
+    def _relative_url(path: str, from_path: str) -> str:
+        """Return the URL for a link from one path of the website to another one."""
+        folder = from_path.rpartition("/")[0]
+        url = posixpath.relpath(path or ".", folder or ".")
+        return f"{url}/" if not path or path.endswith("/") else url
 
     def url_for_header(self, header: mk.MkHeader, from_page: mk.MkPage | None = None) -> str:
         """Return the URL for given MkHeader.
