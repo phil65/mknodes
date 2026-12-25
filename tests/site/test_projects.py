@@ -1,0 +1,132 @@
+"""Small projects of different kinds: generated config and website."""
+
+import os
+import subprocess
+import sys
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from mknodes.site import GeneratorSettings, generate_output, yamlconfig
+from mknodes.site.writers import get_writer
+from mknodes.site.writers.zensical import merge_markdown_extensions
+from mknodes.utils import icons
+
+
+if TYPE_CHECKING:
+    import pathlib
+
+
+SVG = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M1 2"/></svg>'
+PYPROJECT = '[project]\nname = "demo"\nversion = "0.1"\n'
+
+
+@pytest.fixture
+def project(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
+    """A git repository with an empty docs folder."""
+    for name in [name for name in os.environ if name.startswith("GIT_")]:  # set by git hooks
+        monkeypatch.delenv(name)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "docs").mkdir()
+    return tmp_path
+
+
+def _write(project: pathlib.Path, **files: str) -> None:
+    """Write files, `docs__index_md="x"` -> docs/index.md."""
+    for name, text in files.items():
+        path = project / name.replace("__", "/").replace("_", ".")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _generate(project: pathlib.Path, engine: str = "zensical", **kwargs: Any) -> dict[str, Any]:
+    """Generate the site input, return the generated config."""
+    settings = GeneratorSettings.load(project, **kwargs)
+    writer = get_writer(engine)(settings)
+    path = writer.write(generate_output(settings, flavor=writer.get_renderer()))
+    return yamlconfig.loads(path.read_text(encoding="utf-8"))
+
+
+def _build(project: pathlib.Path, engine: str = "zensical", **env: str) -> str:
+    """Build the website from the generated config, return the output of the engine."""
+    pytest.importorskip(engine)
+    cmd = [sys.executable, "-m", engine, "build", "-f", str(project / "mkdocs.generated.yml")]
+    result = subprocess.run(
+        cmd, cwd=project, capture_output=True, text=True, check=False, env=os.environ | env
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout + result.stderr
+
+
+def _extension(config: dict[str, Any], name: str) -> Any:
+    for entry in config["markdown_extensions"]:
+        if entry == name or (isinstance(entry, dict) and name in entry):
+            return entry if isinstance(entry, str) else entry[name]
+    return None
+
+
+ICON_BUILD = """\
+import mknodes as mk
+
+
+def build(root, theme):
+    page = root.add_page("Page")
+    page += "A file: :mdi-file: :material-account: :smile: :no-such-icon:"
+    page += mk.MkLink("https://a.b", "Go", as_button=True)
+"""
+
+
+@pytest.mark.parametrize("engine", ["zensical", "mkdocs"])
+@pytest.mark.parametrize("extensions", ["", "markdown_extensions:\n  - admonition\n"])
+def test_icons_and_attributes_on_built_site(project: pathlib.Path, engine: str, extensions: str):
+    _write(project, pyproject_toml=PYPROJECT, b_py=ICON_BUILD)
+    (project / "mkdocs.yml").write_text(f"site_name: Demo\ntheme: material\n{extensions}")
+    _generate(project, engine, build_fn="b.py:build")
+    # An icon which is not in the theme, from the icon cache (no network)
+    cache = project / "cache"
+    _write(cache, icons__mdi__file_svg=SVG)
+    _build(project, engine, MKNODES_CACHE_DIR=str(cache))
+    html = (project / "site" / "page" / "index.html").read_text(encoding="utf-8")
+    line = next(line for line in html.splitlines() if "A file" in line)
+    assert SVG in line
+    assert ":material-account:" not in line
+    assert line.count("<svg") == 2  # noqa: PLR2004
+    assert "1f604.svg" in line
+    assert ":no-such-icon:" in line
+    assert '<a class="md-button" href="https://a.b">Go</a>' in html
+
+
+def test_icon_which_cannot_be_fetched_stays_text(monkeypatch: pytest.MonkeyPatch):
+    import markdown
+
+    from mknodes.utils import diagnostics, iconcache
+
+    def fail(_icon: str) -> str:
+        msg = "no network"
+        raise OSError(msg)
+
+    monkeypatch.setattr(iconcache, "get_icon_svg", fail)
+    config = {"emoji_index": icons.site_twemoji, "emoji_generator": icons.site_to_svg}
+    md = markdown.Markdown(
+        extensions=["pymdownx.emoji"], extension_configs={"pymdownx.emoji": config}
+    )
+    with diagnostics.collect() as found:
+        assert md.convert("a :mdi-file:") == "<p>a :mdi-file:</p>"
+    assert [i.kind for i in found] == ["icon"]
+
+
+def test_icon_index_of_user_wins():
+    required = {"pymdownx.emoji": {"emoji_index": 1, "emoji_generator": 2}, "attr_list": {}}
+    own = {"pymdownx.emoji": {"emoji_index": 3}}
+    assert merge_markdown_extensions([own], required) == [own, "attr_list"]
+    options = {"pymdownx.emoji": {"options": {"custom_icons": ["x"]}}}
+    merged = merge_markdown_extensions([options], required)[0]["pymdownx.emoji"]
+    assert merged == {**options["pymdownx.emoji"], **required["pymdownx.emoji"]}
+    default = {next(iter(e)): e for e in merge_markdown_extensions(None, required) if e != str(e)}
+    assert default["pymdownx.emoji"] == {"pymdownx.emoji": required["pymdownx.emoji"]}
+
+
+def test_custom_icons(tmp_path: pathlib.Path):
+    _write(tmp_path, mdi__file_svg=SVG)
+    emoji = icons.site_twemoji({"custom_icons": [str(tmp_path)]}, None)["emoji"]
+    assert emoji[":mdi-file:"]["path"] == str(tmp_path / "mdi" / "file.svg")

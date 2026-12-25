@@ -7,6 +7,7 @@ import jinjarope
 
 import mknodes as mk
 from mknodes.build import DocBuilder, NavItem
+from mknodes.build.builder import BASE_EXTENSIONS
 from mknodes.info import contexts
 
 
@@ -169,8 +170,9 @@ def test_resources_of_footnotes():
     assert "footnotes" in output.page_resources["page.md"].markdown_extensions
 
 
-def test_no_additional_resources_without_notes():
+def test_only_base_extensions_without_notes():
     nav = mk.MkNav()
     page = nav.add_page("Page")
     page += "text"
-    assert DocBuilder().build(nav).markdown_extensions == {}
+    assert DocBuilder().build(nav).markdown_extensions == BASE_EXTENSIONS
+    assert DocBuilder(flavor="github").build(nav).markdown_extensions == {}

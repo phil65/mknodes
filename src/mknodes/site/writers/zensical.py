@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from mknodes.site import yamlconfig
 from mknodes.site.writers.base import GeneratedFolder, Writer
 from mknodes.utils import log
+from mknodes.utils.icons import bundled_icons_dir
 
 
 if TYPE_CHECKING:
@@ -32,6 +33,8 @@ CONFIG_HEADER = """\
 # Regenerate with `mknodes generate`, build with `{engine} build -f {name}`.
 """
 DEFAULT_OVERRIDES_DIR = "overrides"
+EMOJI_EXTENSION = "pymdownx.emoji"
+EMOJI_OPTIONS = {"emoji_index", "emoji_generator"}
 EXCLUDED_DOCS = ("*.jinja", ".gitignore", ".mknodes-generated")
 
 
@@ -73,20 +76,6 @@ def to_iconify_key(icon: str) -> str | None:
         if icon.startswith(f"{folder}/"):
             return f"{prefix}:{icon.removeprefix(folder + '/')}"
     return None
-
-
-def bundled_icons_dir(package: str) -> pathlib.Path | None:
-    """Return the `.icons` folder of given theme package (None if not installed)."""
-    import importlib.util
-
-    try:
-        spec = importlib.util.find_spec(package)
-    except ImportError, ValueError:
-        return None
-    if spec is None or not spec.origin:
-        return None
-    path = pathlib.Path(spec.origin).parent / "templates" / ".icons"
-    return path if path.is_dir() else None
 
 
 def _fetch_svg(key: str) -> str | None:
@@ -240,9 +229,13 @@ def merge_markdown_extensions(
     """Merge required extensions into the configured ones and return a config list."""
     if configured is None:
         configured = _zensical_default_extensions()
+        if required.get(EMOJI_EXTENSION):
+            configured.pop(EMOJI_EXTENSION, None)
     exts = _normalize_extensions(configured)
     for name, cfg in required.items():
         current = exts.get(name)
+        if name == EMOJI_EXTENSION and isinstance(current, dict) and EMOJI_OPTIONS & {*current}:
+            continue  # index and generator belong together, the ones of the user win
         if current is None or isinstance(current, yamlconfig.Tagged):
             exts[name] = cfg or current
         elif cfg:
