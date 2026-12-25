@@ -4,21 +4,15 @@ import textwrap
 from typing import Any, TYPE_CHECKING
 
 from mknodes import rendering
-from mknodes.basenodes import mkcontainer
+from mknodes.basenodes import mkcontainer, mknode
 from mknodes.info import linkprovider
 from mknodes.utils import log, resources
 
 if TYPE_CHECKING:
-    from mknodes.basenodes import mknode
     from collections.abc import Sequence
 
 
 logger = log.get_logger(__name__)
-
-# A blank line or the start of a block (list, code, admonition, tab, quote, table, HTML, ...)
-BLOCK_RE = re.compile(
-    r"^\s*$|^\s*(?:[*+-]\s|\d+[.)]\s|```|~~~|!!!|\?\?\?|===|///|:::|[>|<#])", re.MULTILINE
-)
 
 
 class MkList(mkcontainer.MkContainer):
@@ -69,7 +63,7 @@ class MkList(mkcontainer.MkContainer):
         after_block = False
         for i, text in enumerate(texts, 1):
             marker = f"  {f'{i}.' if self.ordered else '*'} "
-            is_block = python_markdown and "\n" in text and bool(BLOCK_RE.search(text))
+            is_block = python_markdown and "\n" in text and bool(mknode.BLOCK_REGEX.search(text))
             if is_block:
                 line = f"{marker}\n\n{textwrap.indent(text, '    ')}"
             else:
@@ -98,7 +92,9 @@ class MkList(mkcontainer.MkContainer):
         item_str = "".join(li_items)
         if self.shorten_after and len(items) > self.shorten_after:
             item_str += "<li>...</li>"
-        return f"<{tag_name}>{item_str}</{tag_name}>"
+        classes = " ".join(self.mods.css_classes)
+        attrs = f' class="{classes}"' if classes else ""
+        return f"<{tag_name}{attrs}>{item_str}</{tag_name}>"
 
 
 if __name__ == "__main__":

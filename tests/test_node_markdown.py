@@ -191,3 +191,50 @@ def test_html_block_with_attributes(flavor: str):
     assert 'title="a: &quot;b&quot;"' in tag
     assert 'data-x="1"' in tag
     assert 'id="y"' in tag
+
+
+@pytest.mark.parametrize(
+    ("node", "start"),
+    [
+        (mk.MkText("Hello **you**"), '<p class="wide">Hello <strong>you'),
+        (mk.MkText("a\n\nb"), '<div class="wide">\n<p>a</p>\n<p>b</p>'),
+        (mk.MkHeader("Head"), '<h2 class="wide" id="head">'),
+        (mk.MkLink("https://a.b", "x"), '<p><a class="wide" href="https://a.b">'),
+        (mk.MkImage("x.png"), '<p><img alt="" class="wide" src="x.png">'),
+        (mk.MkImage("x.png", caption="Foo"), '<div class="wide">\n<figure>'),
+        (mk.MkTable({"a": ["1"]}), '<div class="wide">\n<table>\n<thead>'),
+        (mk.MkContainer([mk.MkList(["a"])]), '<div class="wide">\n<ul>\n<li>a</li>'),
+        (mk.MkTabbed({"Tab": "x"}), '<div class="wide">\n<div class="tabbed-set"'),
+        (mk.MkDetailsBlock("x", title="T"), '<div class="wide">\n<details'),
+        (mk.MkSpeechBubble("x"), '<div class="wide">\n<div class="speech bottom">\n<p>x</p>'),
+        (mk.MkBadge("a", "b"), '<span class="wide">'),
+        (mk.MkList(["a"]), '<ul class="wide"><li>a</li></ul>'),
+    ],
+    ids=lambda x: type(x).__name__ if isinstance(x, mk.MkNode) else "",
+)
+def test_css_classes(node: mk.MkNode, start: str):
+    node.add_css_class("wide")
+    html = node.to_html()
+    assert html.startswith(start) or (isinstance(node, mk.MkBadge) and start in html)
+    assert "{:" not in html
+    assert "wide" not in node.to_markdown(flavor="github")
+
+
+def test_css_class_of_text_in_table_cell():
+    text = mk.MkText("x")
+    text.add_css_class("wide")
+    assert '<td class="wide">x</td>' in mk.MkTable({"a": [text]}).to_html()
+
+
+def test_css_classes_of_list_on_page():
+    node = mk.MkList(["a", "b"])
+    node.add_css_class("wide")
+    html = mk.MkContainer([node]).to_html()
+    assert html.startswith('<div class="wide">\n<ul>\n<li>a</li>')
+
+
+def test_effect_in_template():
+    text = "{{ 'text' | MkText | apply_mod('ParallaxEffect') }}"
+    html = mk.MkText(text, render_jinja=True).to_html()
+    assert html.startswith('<p class="parallax_')
+    assert "{:" not in html
