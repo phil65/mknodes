@@ -317,3 +317,23 @@ other = ["y"]
     assert extras == {"dev": "The extra", "other": "Other"}
     groups = {i.name: i.description for i in parse_deps.parse_dependencies(text, "groups")}
     assert groups == {"dev": "The group", "other": None}
+
+
+def test_dependency_group_including_another_one():
+    text = """\
+[dependency-groups]
+Lint_Tools = ["ruff"]
+test = ["pytest>=8", {include-group = "lint-tools"}, {include-group = "unknown"}]
+all = [{include-group = "test"}, {include-group = "all"}, "ruff"]
+"""
+    file = PyProject.empty()
+    file._raw_text = text
+    metadata = contexts.PackageContext(pyproject_file=file)
+    ctx = contexts.ProjectContext(metadata=metadata)
+    markdown = mk.MkDependencyGroups(source="groups", context=ctx).to_markdown()
+    rows = [[cell.strip() for cell in line.split("|")[1:3]] for line in markdown.splitlines()]
+    assert rows[2:] == [
+        ["Lint_Tools", "ruff"],
+        ["test", "pytest>=8, ruff"],
+        ["all", "pytest>=8, ruff"],
+    ]

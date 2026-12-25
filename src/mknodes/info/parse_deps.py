@@ -3,7 +3,12 @@
 from dataclasses import dataclass
 import re
 import tomllib
-from typing import Literal
+from typing import Any, Literal
+
+from mknodes.utils import log
+
+
+logger = log.get_logger(__name__)
 
 
 @dataclass
@@ -66,11 +71,36 @@ def parse_dependencies(
     return [
         DependencyGroup(
             name=name,
-            dependencies=list(deps),
+            dependencies=_resolve_includes(name, optional_deps),
             description=comments.get(name),
         )
-        for name, deps in optional_deps.items()
+        for name in optional_deps
     ]
+
+
+def _resolve_includes(
+    name: str, groups: dict[str, list[Any]], parents: tuple[str, ...] = ()
+) -> list[str]:
+    """Return the dependencies of a group, including the ones of included groups (PEP 735).
+
+    Entries which can't be resolved (unknown groups, cycles) are left out.
+    """
+    normalized = {_normalize(key): key for key in groups}
+    result: list[str] = []
+    for entry in groups[name]:
+        if isinstance(entry, str):
+            result.append(entry)
+        elif isinstance(entry, dict) and "include-group" in entry:
+            included = normalized.get(_normalize(entry["include-group"]))
+            if included is None or included in (*parents, name):
+                logger.warning("Can't include group %r in %r", entry["include-group"], name)
+                continue
+            result += _resolve_includes(included, groups, (*parents, name))
+    return list(dict.fromkeys(result))
+
+
+def _normalize(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def _extract_comments(toml_content: str, dep_names: set[str], table: str) -> dict[str, str]:
