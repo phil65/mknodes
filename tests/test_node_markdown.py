@@ -166,3 +166,15 @@ def test_list_items_without_blocks_stay_together():
     assert mk.MkList(["a", "b\nc", "d"]).to_markdown() == "  * a\n  * b\n    c\n  * d\n"
     node = mk.MkList([mk.MkAdmonition("Nested!"), "b"])  # CommonMark needs another layout
     assert node.to_markdown(flavor="github") == "  * > [!NOTE]\n    > Nested!\n  * b\n"
+
+
+def test_compact_admonition_content_is_markdown():
+    node = mk.MkCompactAdmonition("Some **bold** text, `a < b` and <T>")
+    html = node.to_html()
+    assert "<p>Some <strong>bold</strong> text, <code>a &lt; b</code> and &lt;T&gt;</p>" in html
+    node = mk.MkCompactAdmonition(mk.MkSpeechBubble("hi *you*"))
+    assert '<div class="speech bottom">\n<p>hi <em>you</em></p>\n</div>' in node.to_html()
+    css = [i.filename for i in mk.MkContainer([node]).get_content().resources.css]
+    assert len(css) == 2  # noqa: PLR2004
+    assert node.get_text() is node.get_items()[0]
+    assert "> hi *you*" in node.to_markdown(flavor="github")
