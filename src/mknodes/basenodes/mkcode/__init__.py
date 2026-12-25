@@ -22,6 +22,14 @@ logger = log.get_logger(__name__)
 INNER_FENCE_RE = re.compile(r"^[ \t]*(`{3,})", re.MULTILINE)
 
 
+def _quote(value: str) -> str:
+    """Quote the value of an attribute (attribute lists have no escape sequences)."""
+    value = value.replace("\n", " ")
+    if "'" not in value:
+        return f"'{value}'"
+    return '"{}"'.format(value.replace('"', "'"))
+
+
 class MkCode(mkcontainer.MkContainer):
     """Class representing a Code block."""
 
@@ -101,7 +109,7 @@ class MkCode(mkcontainer.MkContainer):
             attrs["hl_lines"] = sub
         if not classes and not attrs:
             return ""
-        attr_str = " ".join(f"{k}={v!r}" for k, v in attrs.items())
+        attr_str = " ".join(f"{k}={_quote(v)}" for k, v in attrs.items())
         if attr_str:
             attr_str = " " + attr_str
         return f"{{{classes}{attr_str}}}"

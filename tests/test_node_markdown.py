@@ -1,6 +1,7 @@
 """Markdown of nodes with several / nested children, badges and install guides."""
 
-from html import escape
+import argparse
+from html import escape, unescape
 from typing import TYPE_CHECKING
 
 import markdown
@@ -280,3 +281,39 @@ def test_shields_have_links_outside_of_material():
     html = node.to_html(flavor="github")
     assert html.count('<a href="https://pypi.org/project/demo/"><picture>') == 2  # noqa: PLR2004
     assert html.count("<p>") == 1
+
+
+def test_size_of_card():
+    html = mk.MkCard("Title", "x.png", size=300).to_html()
+    assert 'style="width:300px;height:300px"' in html
+
+
+def test_include_without_front_matter(tmp_path: pathlib.Path):
+    text = "---\ntitle: Foo\n---\n# Hi\n"
+    for name in ("page.md", "page.txt"):
+        (tmp_path / name).write_text(text)
+    assert mk.MkInclude(str(tmp_path / "page.md")).to_markdown() == "# Hi\n"
+    assert mk.MkInclude(tmp_path / "page.txt").to_markdown() == text
+
+
+def test_cli_doc_of_positional_argument():
+    parser = argparse.ArgumentParser("tool")
+    parser.add_argument("name", help="Name of the file")
+    markdown = mk.MkCliDoc(parser).to_markdown()
+    assert "\n### name\n\n" in markdown
+    assert "\n### `--help`, `-h`\n" in markdown
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("a.py", "a.py"),
+        (r"C:\dir\new", r"C:\dir\new"),
+        ("it's", "it's"),
+        ("""it's "x".""", "it's 'x'."),
+        ('say "x"', 'say "x"'),
+    ],
+)
+def test_code_title(title: str, expected: str):
+    html = unescape(mk.MkCode("x", title=title).to_html())
+    assert f'<span class="filename">{expected}</span>' in html
