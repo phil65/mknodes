@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+import mknodes as mk
 from mknodes.site import GeneratorSettings, generate_output, yamlconfig
 from mknodes.site.writers import get_writer
 from mknodes.site.writers.zensical import merge_markdown_extensions
@@ -130,3 +131,56 @@ def test_custom_icons(tmp_path: pathlib.Path):
     _write(tmp_path, mdi__file_svg=SVG)
     emoji = icons.site_twemoji({"custom_icons": [str(tmp_path)]}, None)["emoji"]
     assert emoji[":mdi-file:"]["path"] == str(tmp_path / "mdi" / "file.svg")
+
+
+API_BUILD = """\
+import mknodes as mk
+
+
+def build(root, theme):
+    page = root.add_page("Page")
+    page += "See [Rules][{package}.core.Rules]."
+    page += mk.MkDocStrings("{package}.core")
+"""
+CORE = '"""Core of the package."""\n\n\nclass Rules:\n    """Rules with {{ braces }}."""\n'
+
+
+@pytest.mark.parametrize("engine", ["zensical", "mkdocs"])
+def test_api_docs_without_mkdocstrings(
+    project: pathlib.Path, engine: str, monkeypatch: pytest.MonkeyPatch
+):
+    package = f"apidemo_{engine}"
+    _write(project, pyproject_toml=PYPROJECT, b_py=API_BUILD.format(package=package))
+    (project / package).mkdir()
+    (project / package / "__init__.py").touch()
+    (project / package / "core.py").write_text(CORE)
+    (project / "mkdocs.yml").write_text("site_name: Demo\ntheme: material\n")
+    monkeypatch.syspath_prepend(str(project))
+    _generate(project, engine, build_fn="b.py:build")
+    _build(project, engine)
+    html = (project / "site" / "page" / "index.html").read_text(encoding="utf-8")
+    assert ":::" not in html
+    assert f'<a href="#{package}.core.Rules">Rules</a>' in html
+    assert f'<a id="{package}.core.Rules"></a><code>Rules</code>' in html
+    assert "Rules with {{ braces }}." in html
+
+
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        ("", False),
+        ("plugins: [search]", False),
+        ("plugins: [mkdocstrings]", True),
+        ("plugins: [{mkdocstrings: {handlers: {}}}]", True),
+        ("plugins: [{mkdocstrings: {enabled: false}}]", False),
+        ("plugins: {mkdocstrings: {}}", True),
+        ("plugins: [{api-autonav: {modules: [src/demo]}}]", True),
+        ("markdown_extensions: [zensical.extensions.mkdocstrings]", True),
+    ],
+)
+def test_mkdocstrings_directives_only_with_plugin(
+    project: pathlib.Path, config: str, expected: bool
+):
+    (project / "mkdocs.yml").write_text(f"site_name: Demo\n{config}\n")
+    renderer = get_writer("zensical")(GeneratorSettings.load(project)).get_renderer()
+    assert ("::: textwrap" in mk.MkDocStrings("textwrap").to_markdown(renderer)) is expected

@@ -123,7 +123,7 @@ def material_block(block: materialtext.Block) -> str:
 
 def _material_autodoc(path: str, options: dict[str, Any]) -> str:
     """`::: path` directives: API docs from Griffe (GitHub has no mkdocstrings)."""
-    return api_docs(path, options)
+    return apidocs.api_docs(path, options)
 
 
 MATERIAL_CONVERTERS = materialtext.Converters(
@@ -390,30 +390,11 @@ def render_definition_list(node: mk.MkDefinitionList, r: base.Renderer) -> str:
     return "<dl>\n" + "\n".join(items) + "\n</dl>\n"
 
 
-def api_docs(obj: str | griffe.Object | griffe.Alias, options: dict[str, Any] | None = None) -> str:
-    """API docs rendered from Griffe (for flavours without mkdocstrings)."""
-    from mknodes.info import grifferegistry
-
-    path = obj if isinstance(obj, str) else obj.path
-    if isinstance(obj, str):
-        try:
-            obj = grifferegistry.registry.get_module(obj)
-        except (KeyError, ImportError, griffe.AliasResolutionError) as e:
-            logger.warning("Could not load API docs for %s: %s", path, e)
-            return f"`{path}`"
-    try:
-        # Docstrings and signatures are data, not templates.
-        return base.literal(apidocs.render(obj, options))
-    except (griffe.AliasResolutionError, griffe.CyclicAliasError) as e:
-        logger.warning("Could not render API docs for %s: %s", path, e)
-        return f"`{path}`"
-
-
 @GithubRenderer.rule(mk.MkDocStrings)
 def render_docstrings(node: mk.MkDocStrings, r: base.Renderer) -> str:
     """API docs rendered from Griffe (GitHub has no mkdocstrings)."""
     obj = node.obj if isinstance(node.obj, griffe.Object) else node.obj_path
-    return api_docs(obj, node.options)
+    return apidocs.api_docs(obj, node.options)
 
 
 ICONIFY_URL = "https://api.iconify.design/{prefix}/{name}.svg"

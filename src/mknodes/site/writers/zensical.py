@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from mknodes.build import BuildOutput, NavItem, Script
+    from mknodes.rendering import Renderer
 
 
 logger = log.get_logger(__name__)
@@ -35,6 +36,8 @@ CONFIG_HEADER = """\
 DEFAULT_OVERRIDES_DIR = "overrides"
 EMOJI_EXTENSION = "pymdownx.emoji"
 EMOJI_OPTIONS = {"emoji_index", "emoji_generator"}
+# mkdocstrings and the plugins which enable it
+MKDOCSTRINGS_PLUGINS = {"mkdocstrings", "api-autonav", "autoapi", "mkdocs-autoapi"}
 EXCLUDED_DOCS = ("*.jinja", ".gitignore", ".mknodes-generated")
 
 
@@ -222,6 +225,15 @@ def _normalize_extensions(value: Any) -> dict[str, Any]:
     return result
 
 
+def uses_mkdocstrings(config: dict[str, Any]) -> bool:
+    """Return whether given site config enables mkdocstrings (also via plugins adding it)."""
+    plugins = _normalize_extensions(config.get("plugins"))
+    extensions = _normalize_extensions(config.get("markdown_extensions"))
+    entries = [cfg for name, cfg in plugins.items() if name in MKDOCSTRINGS_PLUGINS]
+    entries += [cfg for name, cfg in extensions.items() if name.endswith(".mkdocstrings")]
+    return any(not isinstance(e, dict) or e.get("enabled", True) is not False for e in entries)
+
+
 def merge_markdown_extensions(
     configured: Any,
     required: dict[str, dict[str, Any]],
@@ -277,6 +289,11 @@ class ZensicalWriter(Writer):
     """Python module running the engine (`python -m <module> build`)."""
     theme_package = "zensical_ui"
     """Package holding the theme's bundled icons (`templates/.icons`)."""
+
+    def get_renderer(self) -> Renderer:
+        renderer = super().get_renderer()
+        renderer.has_mkdocstrings = uses_mkdocstrings(self.source_config)
+        return renderer
 
     @property
     def source_config(self) -> dict[str, Any]:
