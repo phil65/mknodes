@@ -178,3 +178,16 @@ def test_compact_admonition_content_is_markdown():
     assert len(css) == 2  # noqa: PLR2004
     assert node.get_text() is node.get_items()[0]
     assert "> hi *you*" in node.to_markdown(flavor="github")
+
+
+@pytest.mark.parametrize("flavor", ["material", "github"])
+def test_html_block_with_attributes(flavor: str):
+    attributes = {"class": "foo bar", "title": 'a: "b"', "data-x": 1, "attrs": {"id": "y"}}
+    node = mk.MkHtmlBlock("**x**", attributes=attributes, markdown_mode="block")
+    html = node.to_html(flavor=flavor)
+    assert "<strong>x</strong>" in html
+    tag = html[: html.index(">")]
+    assert 'class="foo bar"' in tag
+    assert 'title="a: &quot;b&quot;"' in tag
+    assert 'data-x="1"' in tag
+    assert 'id="y"' in tag

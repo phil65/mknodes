@@ -264,11 +264,7 @@ def render_html_block(node: mk.MkHtmlBlock, r: base.Renderer) -> str:
     """
     text = (r.render_children(node.get_items())).strip()
     tag = node.argument or "div"
-    attrs = "".join(
-        f' {k}="{html.escape(str(v), quote=True)}"'
-        for k, v in node.attributes.items()
-        if k != "markdown" and v is not None
-    )
+    attrs = "".join(f' {k}="{html.escape(v, quote=True)}"' for k, v in node.html_attributes.items())
     mode = node.markdown_mode
     if mode in {"raw", "html"} or tag in RAW_HTML_TAGS or text.startswith("<"):
         return f"<{tag}{attrs}>\n{text}\n</{tag}>"
