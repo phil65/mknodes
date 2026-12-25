@@ -103,6 +103,8 @@ class MkBadge(mkimage.MkImage):
         else:
             self.label = label
             self.value = value
+        if self.value is not None:  # numbers, too
+            self.value = str(self.value)
         self.font_size = font_size
         self.font_name = font_name
         self.num_padding_chars = num_padding_chars
@@ -131,7 +133,7 @@ class MkBadge(mkimage.MkImage):
     def get_data(self) -> str:
         return get_badge(
             label=self.label,
-            value=self.value,
+            value=self.value or "",
             font_size=self.font_size,
             font_name=self.font_name,
             num_padding_chars=self.num_padding_chars,

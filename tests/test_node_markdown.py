@@ -1,0 +1,131 @@
+"""Markdown of nodes with several / nested children, badges and install guides."""
+
+from html import escape
+from typing import TYPE_CHECKING
+
+import markdown
+import pytest
+
+import mknodes as mk
+from mknodes.basenodes.mkfootnotes import MkFootNote
+from mknodes.info import contexts
+
+
+if TYPE_CHECKING:
+    import pathlib
+
+
+@pytest.mark.parametrize("block", [False, True])
+def test_admonition_children_are_separate_blocks(block: bool):
+    node = mk.MkAdmonition(["First.", "Steps:", mk.MkList(["one", "two"])], block=block)
+    html = node.to_html()
+    assert "<p>First.</p>" in html
+    assert "<p>Steps:</p>" in html
+    assert "<li>one</li>" in html
+
+
+def test_admonition_uses_block_separator():
+    node = mk.MkAdmonition(["First.", "Second."], block_separator="\n")
+    assert node.to_markdown() == "!!! info\n    First.\n    Second.\n"
+
+
+def test_footnote_children_are_separate_blocks():
+    node = MkFootNote(1, ["First.", mk.MkList(["one"])])
+    assert node.to_markdown().rstrip() == "[^1]:\n    First.\n\n      * one"
+
+
+def test_html_table_cells_are_not_escaped():
+    cells = [mk.MkCode("a < b && c"), mk.MkSpeechBubble("hi")]
+    table = mk.MkHtmlTable({"A & B": cells})
+    markdown = table.to_markdown()
+    assert "a < b && c" in markdown
+    assert '<div class="speech bottom" markdown="1">' in markdown
+    assert "A &amp; B" in markdown  # headers are plain text
+    html = table.to_html()
+    assert "&amp;lt;" not in html
+    assert '<div class="speech bottom">' in html
+
+
+@pytest.mark.parametrize(
+    ("text", "html"),
+    [
+        ("<class 'int'>, <T> & </b>", "&lt;class 'int'&gt;, &lt;T&gt; &amp; &lt;/b&gt;"),
+        ("`<T>` <T>", "<code>&lt;T&gt;</code> &lt;T&gt;"),
+        ("```\n<T>\n```\n\n<U>", "<code>&lt;T&gt;\n</code></pre>\n<p>&lt;U&gt;</p>"),
+        ("Code:\n\n    <T>\n\n    <U>\n\n<V>", "<code>&lt;T&gt;\n\n&lt;U&gt;\n</code>"),
+        ("!!! note\n\n    <T>", "<p>&lt;T&gt;</p>"),
+        ("a < b, **c**", "a &lt; b, <strong>c</strong>"),
+        ("<https://x.org/a>", '<a href="https://x.org/a">https://x.org/a</a>'),
+        ("[a](<b c>)", '<a href="b c">a</a>'),
+    ],
+)
+def test_speech_bubble_shows_tags_in_plain_text(text: str, html: str):
+    extensions = ["admonition", "fenced_code", "md_in_html"]
+    assert html in markdown.markdown(mk.MkSpeechBubble(text).to_markdown(), extensions=extensions)
+
+
+@pytest.mark.parametrize("text", ["<class 'int'>", "`<T>` & <https://x.org>", "a\n\n    <T>"])
+def test_html_table_shows_plain_text(text: str):
+    table = mk.MkHtmlTable({"A": [text]})
+    assert f"<td>\n{escape(text, quote=False)}\n</td>" in table.to_html()
+
+
+def test_html_table_keeps_code_blocks_of_text():
+    markdown = mk.MkHtmlTable({"A": ["<T>\n\n```\n<T>\n```"]}).to_markdown()
+    assert "&lt;T&gt;\n\n```\n<T>\n```" in markdown
+
+
+def test_tags_of_nodes_are_not_escaped(tmp_path: pathlib.Path):
+    path = tmp_path / "a.md"
+    path.write_text("<u>z</u>", "utf-8")
+    nodes = [
+        mk.MkInclude(str(path)),
+        mk.MkHtmlBlock("<b>x</b>"),
+        mk.MkText("{{ '<i>y</i>' }}", render_jinja=True),
+    ]
+    for node in (mk.MkSpeechBubble(nodes), mk.MkHtmlTable({"A": nodes})):
+        assert "<b>x</b>" in node.to_markdown()
+        assert "<i>y</i>" in node.to_markdown()
+        assert "<u>z</u>" in node.to_markdown()
+
+
+def test_commented_code_shows_tags():
+    node = mk.MkCommentedCode("# returns <T>\nx = 1 < 2")
+    assert "returns &lt;T&gt;" in node.to_html()
+
+
+def test_speech_bubble_content_is_not_escaped():
+    assert "<code>a &lt; b</code>" in mk.MkSpeechBubble("`a < b`").to_html()
+    bubble = mk.MkSpeechBubble("x", arrow=None)
+    assert bubble.to_markdown() == '<div class="speech" markdown="1">\nx\n</div>'
+
+
+def _project() -> contexts.ProjectContext:
+    from mknodes.data import installmethods
+
+    repos = [installmethods.PipInstall("demo"), installmethods.HomebrewInstall("demo")]
+    metadata = contexts.PackageContext(distribution_name="demo", package_repos=repos)
+    return contexts.ProjectContext(metadata=metadata)
+
+
+def test_install_guide_for_another_distribution():
+    markdown = mk.MkInstallGuide("otherpkg", context=_project()).to_markdown()
+    assert "pip install otherpkg" in markdown
+    assert "demo" not in markdown
+    assert "brew" not in markdown
+
+
+@pytest.mark.parametrize("name", [None, "demo"])
+def test_install_guide_for_the_project(name: str | None):
+    markdown = mk.MkInstallGuide(name, context=_project()).to_markdown()
+    assert "pip install demo" in markdown
+    assert "brew install demo" in markdown
+
+
+def test_badge_without_value():
+    assert mk.MkBadge("foo").get_data() == mk.MkBadge("foo", "").get_data()
+
+
+def test_badge_keeps_zero():
+    assert mk.MkBadge("foo", 0).get_data() == mk.MkBadge("foo", "0").get_data()
+    assert "foo-0-" in mk.MkBadge(("foo", 0)).to_markdown(flavor="github")

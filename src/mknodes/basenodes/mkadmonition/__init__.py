@@ -109,7 +109,7 @@ class MkAdmonition(mkcontainer.MkContainer):
         child_contents = [renderer.render_child(item) for item in items]
         child_markdowns = [content.markdown for content in child_contents]
 
-        text = "\n".join(child_markdowns)
+        text = self.block_separator.join(child_markdowns)
         if self.uses_block_syntax:
             block_name = "details" if self.collapsible else "admonition"
             attrs: dict[str, Any] = {"type": self.typ}

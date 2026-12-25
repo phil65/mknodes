@@ -26,7 +26,8 @@ class MkInstallGuide(mktemplate.MkTemplate):
 
         Args:
             distribution: name of the distribution to install
-            package_repos: package repositories the project is available on
+            package_repos: package repositories the distribution is available on
+                           (default: those of the project, PyPI for other distributions)
             header_level: Header level for each section
             kwargs: Keyword arguments passed to parent
         """
@@ -37,11 +38,11 @@ class MkInstallGuide(mktemplate.MkTemplate):
 
     @property
     def package_repos(self) -> list[installmethods.InstallMethod]:
-        if self._package_repos:
-            return [
-                installmethods.InstallMethod.by_id(i)(self.distribution)
-                for i in self._package_repos
-            ]
+        repos = self._package_repos
+        if not repos and self.distribution != self.ctx.metadata.distribution_name:
+            repos = ["pip"]  # the other repositories of the project don't need to have it
+        if repos:
+            return [installmethods.InstallMethod.by_id(i)(self.distribution) for i in repos]
         return self.ctx.metadata.package_repos or []
 
     @property

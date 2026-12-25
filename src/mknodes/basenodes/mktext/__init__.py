@@ -1,3 +1,4 @@
+import re
 from typing import Any, Self
 
 from jinjarope import mdfilters
@@ -8,6 +9,11 @@ from mknodes.utils import log, pathhelpers
 
 
 logger = log.get_logger(__name__)
+
+# `<T>`, but no autolinks (`<https://...>`, `<a@b.c>`) and link targets (`[a](<b c>)`).
+TAG_RE = re.compile(r"(?<!\]\()<(?=[a-zA-Z/!?])(?!(?:https?|ftp)://[^\s<>]*>|[^\s<>@]+@[^\s<>]+>)")
+# Blocks whose content is indented (lists, admonitions, tabs, footnotes).
+INDENTED_CONTENT_RE = re.compile(r"[-*+] |\d+\. |!!!|\?\?\?|===|\[\^|: ")
 
 
 class MkText(TemplateRenderMixin, mknode.MkNode):
@@ -84,6 +90,36 @@ class MkText(TemplateRenderMixin, mknode.MkNode):
 
         extracted = mdfilters.extract_header_section(text, section[0])
         return cls(extracted) if extracted is not None else None
+
+
+def is_plain_text(node: mknode.MkNode) -> bool:
+    """Return whether a node is a text as written (nothing rendered, loaded or annotated)."""
+    if not isinstance(node, MkText) or type(node).get_text is not MkText.get_text:
+        return False
+    return not node.render_jinja and not node.annotations
+
+
+def escape_tags(markdown: str) -> str:
+    """Escape what Markdown would take for HTML tags outside code: the text shows `<T>`."""
+    from mknodes.build import refcheck
+
+    lines = markdown.split("\n")
+    in_code = False  # indented code
+    start = ""  # start of the block which indented lines may belong to
+    # (Inline code is blanked out in the lines of the loop.)
+    for lineno, line in refcheck.iter_markdown_lines(markdown):
+        idx = lineno - 1
+        if lines[idx].startswith(("    ", "\t")):
+            follows_blank = idx == 0 or not lines[idx - 1].strip()
+            in_code = in_code or (follows_blank and not INDENTED_CONTENT_RE.match(start))
+        elif lines[idx].strip():
+            in_code = False
+            start = lines[idx]
+        if not in_code:
+            for match in reversed(list(TAG_RE.finditer(line))):
+                pos = match.start()
+                lines[idx] = f"{lines[idx][:pos]}&lt;{lines[idx][pos + 1 :]}"
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
