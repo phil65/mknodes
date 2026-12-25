@@ -8,6 +8,7 @@ import pytest
 
 import mknodes as mk
 from mknodes.basenodes.mkfootnotes import MkFootNote
+from mknodes.build import DocBuilder
 from mknodes.info import contexts
 
 
@@ -249,3 +250,33 @@ def test_config_setting(optional: bool | None, label: str | None):
     assert (f"Required: <code>{label}</code>" in html) is (label is not None)
     assert ("Required" in html) is (label is not None)
     assert "def_list" in node.get_content().resources.markdown_extensions
+
+
+@pytest.mark.parametrize("flavor", ["github", "myst", "mdbook"])
+def test_image_outside_of_material(flavor: str):
+    image = mk.MkImage(
+        "http://a/x.png", target="http://b", title="My <T>", width=20, align="right", lazy=True
+    )
+    html = image.to_html(flavor=flavor)
+    assert '<a href="http://b"><picture>' in html
+    tag = '<img alt="My &lt;T&gt;" src="http://a/x.png" title="My &lt;T&gt;" width="20"'
+    assert f'{tag} align="right" loading="lazy">' in html
+    html = mk.MkImage("x.png", caption="Foo", path_dark_mode="d.png").to_html(flavor=flavor)
+    assert '<img alt="Foo" src="x.png">' in html
+    assert 'media="(prefers-color-scheme: dark)" srcset="d.png">' in html
+
+
+def test_image_links_to_page():
+    root = mk.MkNav()
+    target = root.add_page("Target")
+    page = root.add_nav("Section").add_page("Page")
+    page += mk.MkImage("http://a/x.png", target=target)
+    markdown = DocBuilder(flavor="github").build(root).pages["Section/page.md"]
+    assert "</picture>](../target.md)" in markdown
+
+
+def test_shields_have_links_outside_of_material():
+    node = mk.MkShields(["version", "status"], user="acme", project="demo")
+    html = node.to_html(flavor="github")
+    assert html.count('<a href="https://pypi.org/project/demo/"><picture>') == 2  # noqa: PLR2004
+    assert html.count("<p>") == 1
