@@ -7,9 +7,11 @@ import re
 from typing import TYPE_CHECKING, Any
 from urllib import parse
 
+import yaml
+
 from mknodes.basenodes import mkcode
 from mknodes.navs import mknav
-from mknodes.pages import mkpage
+from mknodes.pages import metadata, mkpage
 from mknodes.utils import classhelpers, helpers, log
 
 
@@ -75,6 +77,18 @@ def str2node(
         page += mk.MkText(path, render_jinja=True)
         return page
     return mk.MkPage.from_file(path, title=name, parent=parent, **kwargs)
+
+
+def _add_file_content(page: mk.MkPage, path: pathlib.Path) -> None:
+    """Add the text of a file to a page, its front matter fills the unset page metadata."""
+    text = path.read_text(encoding="utf-8")
+    try:
+        data, text = metadata.Metadata.parse(text)
+    except yaml.YAMLError as e:  # e.g. unknown tags
+        logger.warning("Showing the front matter of %s as text: %s", path, e)
+        data = metadata.Metadata()
+    page.metadata.update({k: v for k, v in data.items() if page.metadata.get(k) is None})
+    page += text
 
 
 def from_list(
@@ -245,7 +259,7 @@ class NavParser:
                     text = "\n".join(unindented)
                     subnav.parse.text(text, path=path, **kwargs)
                     page = subnav.add_page(is_index=True, **kwargs)
-                    page += (path.parent / m[2]).read_text("utf-8")
+                    _add_file_content(page, path.parent / m[2])
                     msg = "Created subsection %s and loaded index page %s"
                     logger.debug(msg, m[1], m[2])
                     self._nav += subnav
@@ -306,7 +320,9 @@ class NavParser:
 
         folder = pathlib.Path(folder)
         nav = self._nav
-        for path in sorted(folder.iterdir()):
+        paths = sorted(folder.iterdir())
+        names = {path.stem for path in paths}
+        for path in paths:
             is_hidden = path.name.startswith(("_", "."))
             if recursive and path.is_dir() and not is_hidden and any(path.iterdir()):
                 path = folder / path.parts[-1]
@@ -316,13 +332,19 @@ class NavParser:
                 logger.debug("Loaded subnav from from %s", path)
             elif path.name == "index.md":
                 logger.debug("Loaded index page from %s", path)
-                text = path.read_text(encoding="utf-8")
-                title = nav.title or "Home"
-                nav.index_page = mk.MkPage(title, path=path.name, content=text, **kwargs)
+                page = mk.MkPage(path=path.name, **kwargs)
+                _add_file_content(page, path)
+                if page.metadata.title is None:
+                    page.title = nav.title or "Home"
+                nav.index_page = page
             elif path.suffix in {".md", ".html"} and path.name != "SUMMARY.md":
-                text = path.read_text(encoding="utf-8")
-                rel_path = path.relative_to(folder)
-                nav += mk.MkPage(path=rel_path, content=text, **kwargs)
+                page = mk.MkPage(path=path.name, parent=nav, **kwargs)
+                key = page.title  # from the file name
+                _add_file_content(page, path)
+                # A title used twice must not replace the other nav entry.
+                if page.title not in names and page.title not in nav.nav:
+                    key = page.title
+                nav[key] = page
                 logger.debug("Loaded page from from %s", path)
         return nav
 
@@ -424,7 +446,8 @@ def parse_new_style_nav(root_nav: mk.MkNav, items: list[dict[str, Any]] | dict[s
             title = item.pop("title")
             is_index = item.pop("is_index", False)
             is_homepage = item.pop("is_homepage", False)
-            nodes = item.pop("items", [])
+            # `items` of other node types (`MkList`, ...) is an argument of the node.
+            nodes = item.pop("items", []) if issubclass(kls, mk.MkPage | mk.MkNav) else []
             instance = kls(**item)
             match instance:
                 case mk.MkPage():
@@ -444,6 +467,7 @@ def parse_new_style_nav(root_nav: mk.MkNav, items: list[dict[str, Any]] | dict[s
                 case mk.MkNav():
                     instance.title = title
                     root_nav += instance
+                    parse_new_style_nav(instance, nodes)
                 case _:
                     page = root_nav.add_page(title, is_index=is_index, is_homepage=is_homepage)
                     page += instance

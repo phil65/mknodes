@@ -1,6 +1,15 @@
+from typing import TYPE_CHECKING
+
 import pytest
 
 import mknodes as mk
+from mknodes.basenodes.mknode import IllegalArgumentError
+from mknodes.build import DocBuilder
+from mknodes.navs.navparser import parse_new_style_nav
+
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 TREE_NUM_PAGES = 5
@@ -81,6 +90,117 @@ def test_doc_not_recursive_skips_submodules(doc_package):
     docs = nav.add_doc(doc_package)
     children = docs.get_children()  # must not import docpkg.broken
     assert not [c for c in children if isinstance(c, mk.MkDoc)]
+
+
+def _targets(items) -> dict[str, str | None]:
+    return {item.title: item.target for item in items}
+
+
+def _page_file(title: str | None, text: str) -> str:
+    title_line = f"title: {title}\n" if title else ""
+    return f"---\n{title_line}description: About it\nhide:\n  - toc\n---\n\n{text}\n"
+
+
+def test_folder_uses_front_matter(tmp_path: pathlib.Path):
+    (tmp_path / "foo.md").write_text(_page_file("Nice Title", "Foo text"), "utf-8")
+    (tmp_path / "bar.md").write_text(_page_file(None, "Bar text"), "utf-8")
+    (tmp_path / "index.md").write_text(_page_file("Start", "Index text"), "utf-8")
+    nav = mk.MkNav()
+    nav.parse.folder(tmp_path, hide="tags", description=None)
+    output = DocBuilder().build(nav)
+    expected = {"Start": "index.md", "bar": "bar.md", "Nice Title": "foo.md"}
+    assert _targets(output.nav) == expected
+    for title, text in [("Nice Title", "Foo text"), ("Start", "Index text")]:
+        header, body = output.pages[expected[title]].removeprefix("---\n").split("---\n")
+        assert f"title: {title}\n" in header
+        assert "description: About it\n" in header
+        assert "hide:\n- tags\n" in header  # an explicit argument wins
+        assert body.strip() == text
+
+
+def test_folder_with_unusual_front_matter(tmp_path: pathlib.Path):
+    (tmp_path / "index.md").write_text(_page_file("2024", "Index"), "utf-8")
+    (tmp_path / "v1.md").write_text(_page_file("1.0", "Version"), "utf-8")
+    (tmp_path / "list.md").write_text(_page_file("[a, b]", "List"), "utf-8")
+    invalid = "---\ntitle: {{ title }}\n---\n\nText\n"
+    (tmp_path / "invalid.md").write_text(invalid, "utf-8")
+    rules = "---\n\nNote: read this\n\n---\n\nmore"
+    (tmp_path / "rules.md").write_text(rules, "utf-8")
+    nav = mk.MkNav()
+    nav.parse.folder(tmp_path)
+    output = DocBuilder(render_jinja=False).build(nav)
+    assert _targets(output.nav) == {
+        "2024": "index.md",
+        "invalid": "invalid.md",
+        "list": "list.md",
+        "rules": "rules.md",
+        "1.0": "v1.md",
+    }
+    assert output.pages["invalid.md"].endswith(invalid)
+    assert output.pages["rules.md"].endswith(rules)
+
+
+def test_folder_index_page_title_without_front_matter(tmp_path: pathlib.Path):
+    (tmp_path / "index.md").write_text("Index text", "utf-8")
+    nav = mk.MkNav()
+    nav.parse.folder(tmp_path)
+    assert nav.index_page.title == "Home"
+    nav = mk.MkNav("Section")
+    nav.parse.folder(tmp_path)
+    assert nav.index_page.title == "Section"
+
+
+def test_folder_keeps_pages_with_the_same_title(tmp_path: pathlib.Path):
+    (tmp_path / "Guide").mkdir()
+    (tmp_path / "Guide" / "page.md").write_text("Page", "utf-8")
+    titles = {"a.md": "Overview", "b.md": "Overview", "c.md": "Guide", "d.md": "e", "e.md": "x"}
+    for name, title in titles.items():
+        (tmp_path / name).write_text(_page_file(title, name), "utf-8")
+    nav = mk.MkNav()
+    nav.parse.folder(tmp_path)
+    output = DocBuilder().build(nav)
+    assert set(output.pages) == {*titles, "Guide/page.md"}
+    targets = _targets(output.nav)
+    assert targets == {
+        "Guide": None,
+        "Overview": "a.md",
+        "b": "b.md",
+        "c": "c.md",
+        "d": "d.md",
+        "x": "e.md",
+    }
+
+
+def test_summary_index_page_uses_front_matter(tmp_path: pathlib.Path):
+    (tmp_path / "foo.md").write_text(_page_file("Other title", "Foo text"), "utf-8")
+    (tmp_path / "child.md").write_text("Child text", "utf-8")
+    summary = tmp_path / "SUMMARY.md"
+    summary.write_text("* [Section](foo.md)\n    * [Child](child.md)\n", "utf-8")
+    nav = mk.MkNav()
+    nav.parse.file(summary)
+    page = DocBuilder().build(nav).pages["Section/index.md"]
+    header, body = page.removeprefix("---\n").split("---\n")
+    assert "title: Section\n" in header  # the title in the SUMMARY.md wins
+    assert "description: About it\n" in header
+    assert body.strip() == "Foo text"
+
+
+def test_pages_setting_with_items_of_a_nav():
+    nav = mk.MkNav()
+    intro = {"type": "MkText", "title": "Intro", "text": "hello"}
+    parse_new_style_nav(nav, [{"type": "MkNav", "title": "Guide", "items": [intro]}])
+    output = DocBuilder().build(nav)
+    assert "hello" in output.pages["Guide/intro.md"]
+    assert _targets(output.nav[0].children) == {"Intro": "Guide/intro.md"}
+
+
+def test_pages_setting_passes_items_to_other_nodes():
+    nav = mk.MkNav()
+    parse_new_style_nav(nav, [{"type": "MkList", "title": "Things", "items": ["one", "two"]}])
+    page = nav.nav["Things"]
+    assert "* one\n  * two" in page.to_markdown()
+    with pytest.raises(IllegalArgumentError, match="items"):
+        parse_new_style_nav(nav, [{"type": "MkText", "title": "Text", "text": "a", "items": ["b"]}])
 
 
 if __name__ == "__main__":
