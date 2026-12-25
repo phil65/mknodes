@@ -396,7 +396,7 @@ class ProjectContext(Context):
         info = fi.FolderInfo(folder)
         return cls(
             metadata=info.context,
-            git=info.git.context,
+            git=info.git.context if info.git is not None else GitContext(),
             theme=theme or ThemeContext(),
             links=links,
             env_config=env_config or jinjarope.EnvConfig(loader=DEFAULT_LOADER),

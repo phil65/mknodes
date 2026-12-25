@@ -87,6 +87,6 @@ Verified on (2026-11-26): mknodes (manual output unchanged), clawd-code-sdk
 (11 packages from the uv_build `module-name` list; `agentpool_sync` in `src/` is not shipped
 and not documented).
 
-Known limits: `GitRepository` needs a git checkout (`FolderInfo` of a folder without `.git`
-fails); `PackageInfo.entry_points` / CLI detection use `epregistry` and need an installed
-distribution.
+Known limits: `GitRepository` needs a git checkout (`FolderInfo.git` of a folder without
+`.git` is `None`, and an explicit `MkChangelog` fails there); `PackageInfo.entry_points` /
+CLI detection use `epregistry` and need an installed distribution.

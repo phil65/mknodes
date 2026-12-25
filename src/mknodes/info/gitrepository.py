@@ -234,6 +234,14 @@ class GitRepository(git.Repo):
     @functools.cached_property
     def context(self) -> contexts.GitContext:
         """Return Git context."""
+        if not self.head.is_valid():  # no commit yet
+            return contexts.GitContext(
+                main_branch=self.main_branch,
+                repo_hoster=self.code_repository,
+                commits=self.all_commits,
+                repo_name=self.repo_name,
+                edit_uri=self.edit_uri,
+            )
         return contexts.GitContext(
             main_branch=self.main_branch,
             repo_hoster=self.code_repository,

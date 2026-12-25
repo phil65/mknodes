@@ -66,8 +66,9 @@ def populate_default_website(
 
     dev_nav = nav.add_nav("Development")
 
-    page = dev_nav.add_page("Changelog")
-    page += mk.MkChangelog()
+    if nav.ctx.git.commits:  # (no changelog without git / before the first commit)
+        page = dev_nav.add_page("Changelog")
+        page += mk.MkChangelog()
 
     page = dev_nav.add_page("Contributing")
     page += mk.MkCommitConventions()
