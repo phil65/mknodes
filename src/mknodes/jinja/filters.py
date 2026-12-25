@@ -35,7 +35,7 @@ def get_link(env: NodeEnvironmentBase, target: LinkableType, title: str | None =
 
 @jinjarope.pass_environment
 def get_url(env: NodeEnvironmentBase, target: LinkableType) -> str:
-    """Return a markdown link for given target.
+    """Return a URL for given target.
 
     Target can be a class, a module, a MkPage, MkNav or a string.
 
@@ -43,7 +43,11 @@ def get_url(env: NodeEnvironmentBase, target: LinkableType) -> str:
         env: jinja environment
         target: The thing to link to
     """
-    return env.node.ctx.links.get_url(target)
+    import mknodes as mk
+
+    node = env.node
+    page = node if isinstance(node, mk.MkPage) else node.parent_page
+    return env.node.ctx.links.get_url(target, from_page=page)
 
 
 def to_html(node: mk.MkNode) -> str:
