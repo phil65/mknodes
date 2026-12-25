@@ -259,3 +259,19 @@ def test_docs_dir_of_site_config(project: pathlib.Path):
     (project / "mkdocs.yml").write_text("site_name: Demo\ndocs_dir: documentation\n")
     assert "docs_dir" not in _generate(project)
     assert _generate(project, generated_dir="gen")["docs_dir"] == "gen"
+
+
+@pytest.mark.parametrize(
+    ("theme", "expected"),
+    [
+        ("", {"name": "material", "custom_dir": "overrides"}),
+        ("theme: material", {"name": "material", "custom_dir": "overrides"}),
+        ("theme:\n  name: material", {"custom_dir": "overrides"}),
+    ],
+)
+def test_default_website_with_mkdocs(project: pathlib.Path, theme: str, expected: dict[str, str]):
+    _write(project, pyproject_toml=PYPROJECT, README_md="# Demo\n")
+    (project / "mkdocs.yml").write_text(f"site_name: Demo\n{theme}\n")
+    assert _generate(project, "mkdocs")["theme"] == expected
+    _build(project, "mkdocs")
+    assert (project / "site" / "Development" / "license" / "index.html").is_file()
