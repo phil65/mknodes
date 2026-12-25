@@ -426,8 +426,7 @@ async def test_jinja_load_file_reads_remote_files_from_the_store(no_network, tmp
 
 async def test_mkpydeps_and_mkcommandoutput_run_in_the_resolve_phase(monkeypatch):
     """Pydeps / shell commands are unlocked inputs: computed before rendering."""
-    from jinjarope import envglobals
-
+    from mknodes.inputs import kinds
     from mknodes.templatenodes import mkpydeps
 
     calls: list[str] = []
@@ -436,12 +435,13 @@ async def test_mkpydeps_and_mkcommandoutput_run_in_the_resolve_phase(monkeypatch
         calls.append(f"pydeps {folder_name}")
         return "<svg>deps</svg>"
 
-    def fake_call(call: str, cwd: str | None = None, use_cache: bool = False) -> str:
-        calls.append(f"run {call}")
+    def fake_call(call: str | tuple[str, ...] | list[str], cwd: str | None = None) -> str:
+        cmd = call if isinstance(call, str) else " ".join(call)
+        calls.append(f"run {cmd}")
         return "command output"
 
     monkeypatch.setattr(mkpydeps, "get_dependency_svg", fake_svg)
-    monkeypatch.setattr(envglobals, "get_output_from_call", fake_call)
+    monkeypatch.setattr(kinds, "run_command", fake_call)
     ctx = contexts.ProjectContext(inputs=InputStore())
     nav = mk.MkNav(context=ctx)
     page = nav.add_page("Tools", is_index=True)

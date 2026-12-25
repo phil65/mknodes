@@ -1,4 +1,5 @@
-from typing import Any, TYPE_CHECKING
+import os
+from typing import TYPE_CHECKING, Any
 
 from mknodes import inputs
 from mknodes.templatenodes import mktemplate
@@ -18,23 +19,32 @@ class MkCommandOutput(mktemplate.MkTemplate):
     STATUS = "new"
     CSS = [resources.CSSFile("terminal.css")]
 
-    def __init__(self, call: Sequence[str], **kwargs: Any) -> None:
+    def __init__(
+        self,
+        call: Sequence[str],
+        *,
+        cwd: str | os.PathLike[str] | None = None,
+        **kwargs: Any,
+    ) -> None:
         """Constructor.
 
         Args:
             call: System call to make
+            cwd: Working directory for the command (defaults to repository path)
             kwargs: Keyword arguments passed to parent
         """
         self.call = call
+        self._cwd = cwd
         super().__init__("output/html/template", **kwargs)
 
     @property
     def cwd(self):
-        return self.ctx.metadata.repository_path
+        return self._cwd if self._cwd is not None else self.ctx.metadata.repository_path
 
     def _command_params(self) -> dict[str, Any]:
         cwd = self.cwd
-        return dict(call=" ".join(self.call), cwd=str(cwd) if cwd else None)
+        call = self.call if isinstance(self.call, str) else list(self.call)
+        return dict(call=call, cwd=os.fspath(cwd) if cwd else None)
 
     def get_input_requests(self) -> list[inputs.InputRequest]:
         return [inputs.InputRequest.create("command", **self._command_params())]

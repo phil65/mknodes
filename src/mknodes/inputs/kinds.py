@@ -3,10 +3,19 @@
 import asyncio
 import hashlib
 import json
-from typing import Any, ClassVar
+import subprocess
+from typing import TYPE_CHECKING, Any, ClassVar
 import urllib.parse
 
-from mknodes.utils import coroutines
+from mknodes.utils import coroutines, log
+
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    import os
+
+
+logger = log.get_logger(__name__)
 
 
 class InputUnavailableError(RuntimeError):
@@ -256,6 +265,35 @@ class PyDepsInput(InputKind):
         return get_dependency_svg(**params)
 
 
+def run_command(
+    call: str | Sequence[str],
+    cwd: str | os.PathLike[str] | None = None,
+) -> str | None:
+    """Execute a command and return combined stdout/stderr, preserving quoting and `cwd`.
+
+    Sequence calls run directly without a shell so argument quoting is preserved; string
+    calls run via the shell so pipelines/shell syntax keep working.
+    """
+    if not call:
+        return None
+    shell = isinstance(call, str)
+    args: str | list[str] = call if shell else list(call)
+    try:
+        result = subprocess.run(
+            args,
+            cwd=cwd,
+            shell=shell,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        logger.warning("Executing %r failed: %s", call, exc)
+        return None
+    return result.stdout.removesuffix("\n")
+
+
 class CommandInput(InputKind):
     """Output of a shell command (params: `call`, `cwd`), see `MkCommandOutput`.
 
@@ -270,9 +308,7 @@ class CommandInput(InputKind):
         return await asyncio.to_thread(self.fetch, params)
 
     def fetch(self, params: dict[str, Any]) -> str | None:
-        from jinjarope import envglobals
-
-        return envglobals.get_output_from_call(params["call"], cwd=params.get("cwd"))
+        return run_command(params["call"], cwd=params.get("cwd"))
 
 
 # Registered input kinds by name.

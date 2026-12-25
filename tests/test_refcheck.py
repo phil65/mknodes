@@ -95,6 +95,44 @@ def test_blocks_in_raw_html_are_not_rendered():
     assert [d.identifier for d in refcheck.find_directives(md)] == ["mknodes.MkText"]
 
 
+def test_references_in_raw_html_are_skipped():
+    md = """\
+<div data-terminal>
+  <span data-ty="input">tool --help</span>
+  <span data-ty>usage: [OPTIONS][mknodes.Nope]</span>
+</div>
+
+<div data-terminal>[Inline][mknodes.Nope]</div>
+
+<pre>[Pre][mknodes.Nope]</pre>
+
+<div markdown="1">
+[MarkdownDiv][mknodes.MkText]
+</div>
+
+[Outside][mknodes.MkText]
+"""
+    refs = [(title, ident) for _, title, ident in refcheck.find_references(md)]
+    assert refs == [
+        ("MarkdownDiv", "mknodes.MkText"),
+        ("Outside", "mknodes.MkText"),
+    ]
+    output = BuildOutput(
+        pages={
+            "api.md": "::: mknodes.MkText\n",
+            "page.md": md,
+        }
+    )
+    assert refcheck.check_output(output) == []
+    linker = refcheck.ReferenceLinker({"mknodes.MkText": ("api.md", "mknodes.MkText")})
+    linked = linker.link(md, "page.md")
+    assert "[OPTIONS][mknodes.Nope]" in linked
+    assert "[Inline][mknodes.Nope]" in linked
+    assert "[Pre][mknodes.Nope]" in linked
+    assert "[MarkdownDiv](api.md#mknodes.MkText)" in linked
+    assert "[Outside](api.md#mknodes.MkText)" in linked
+
+
 def test_unrendered_object_is_reported():
     pages = {"api.md": "::: mknodes.MkText\n", "page.md": "x\n[Nav][mknodes.MkNav]\n"}
     (issue,) = check(pages)
