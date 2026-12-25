@@ -16,9 +16,11 @@ from mknodes.rendering.base import (
     Renderer,
     Rule,
     current,
+    html_output,
     in_jinja_pass,
     jinja_pass,
     literal,
+    needs_page_urls,
     use,
 )
 
@@ -72,9 +74,11 @@ __all__ = [
     "current",
     "get_renderer",
     "get_renderer_class",
+    "html_output",
     "in_jinja_pass",
     "jinja_pass",
     "literal",
+    "needs_page_urls",
     "register",
     "use",
 ]

@@ -434,8 +434,10 @@ def icon_img(icon: str, *, height: str | int = 16, color: str | None = None) -> 
 @GithubRenderer.rule(mk.MkLink)
 def render_link(node: mk.MkLink, r: base.Renderer) -> str:
     prefix = f"{icon_img(node._icon)} " if node._icon else ""
+    if not (url := node.get_url()):  # e.g. a nav without pages
+        return f"{prefix}{node.get_title()}"
     tooltip = f' "{node.tooltip}"' if node.tooltip else ""
-    return f"[{prefix}{node.get_title()}]({node.get_url()}{tooltip})"
+    return f"[{prefix}{node.get_title()}]({url}{tooltip})"
 
 
 @GithubRenderer.rule(mk.MkIcon)

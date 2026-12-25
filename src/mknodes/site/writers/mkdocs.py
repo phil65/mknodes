@@ -38,6 +38,7 @@ class MkDocsWriter(ZensicalWriter):
     """Write a `BuildOutput` as MkDocs input: docs folder + generated config."""
 
     name = "mkdocs"
+    resolves_html_links = False
     module = "mkdocs"
     theme_package = "material"
 

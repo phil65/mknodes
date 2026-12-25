@@ -250,6 +250,9 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
   (not `item.get_content()` + `item.get_processors()`), otherwise flavours don't reach them.
   Threads don't inherit the active renderer: set it with `rendering.use()` inside the thread
   (or run in `contextvars.copy_context().run`, as `DocBuilder` does for its workers).
+- Code turning rendered Markdown into HTML itself (`to_html()`, template blocks) must render
+  it inside `rendering.html_output()`: site engines don't resolve the `.md` links in that HTML
+  (except the ones whose writer sets `resolves_html_links`), so links get the page URLs there.
 - Container nodes (`MkContainerBase` subclasses) render via `get_content()`; a subclass that only
   overrides `to_md_unprocessed()` is detected by `_overrides_markdown_only()` in
   `basenodes/mkcontainer/__init__.py`. Check nested rendering (`page += node`) when adding nodes.

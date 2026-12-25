@@ -279,6 +279,7 @@ class ZensicalWriter(Writer):
     """Write a `BuildOutput` as Zensical input: docs folder + generated config."""
 
     name = "zensical"
+    resolves_html_links = True
     module = "zensical"
     """Python module running the engine (`python -m <module> build`)."""
     theme_package = "zensical_ui"

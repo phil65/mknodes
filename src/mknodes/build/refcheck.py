@@ -108,10 +108,23 @@ class _Directive:
     """Whether the root object gets an anchor (no heading / TOC entry -> no anchor)."""
 
 
+def _closes_fence(marker: str, fence: str, following: list[str]) -> bool:
+    """Return whether a line with only given marker closes the open fence.
+
+    A longer marker does in CommonMark. In `pymdownx.superfences` it is code if the block
+    gets closed by the same fence string later.
+    """
+    if marker == fence or not marker.startswith(fence):
+        return marker == fence
+    matches = (match for line in following if (match := FENCE_RE.match(line)))
+    line = next((match.string for match in matches if match["fence"] == fence), None)
+    return line is None or bool(line.strip(" \t\r" + fence[0]))
+
+
 def iter_markdown_lines(markdown: str) -> Iterator[tuple[int, str]]:
     """Yield (line number, line) of the lines outside fenced code blocks.
 
-    Like `pymdownx.superfences`, a fence only gets closed by the same fence string.
+    A fence gets closed by the same or a longer fence string (see `_closes_fence`).
     Inline code spans are blanked out (same length, so columns stay valid).
 
     Args:
@@ -121,7 +134,8 @@ def iter_markdown_lines(markdown: str) -> Iterator[tuple[int, str]]:
     directives: list[str] = []  # open MyST directive fences with Markdown content
     # Numbered like the editors split pages (`split("\n")`): `splitlines()` also splits at
     # form feeds, U+2028 & co., which shifts the line numbers.
-    for i, raw_line in enumerate(markdown.split("\n"), start=1):
+    raw_lines = markdown.split("\n")
+    for i, raw_line in enumerate(raw_lines, start=1):
         line = raw_line.removesuffix("\r")
         if match := FENCE_RE.match(line):
             marker = match["fence"]
@@ -133,7 +147,8 @@ def iter_markdown_lines(markdown: str) -> Iterator[tuple[int, str]]:
                 else:
                     fence = marker
                 continue
-            if marker == fence and not line.strip(" \t" + marker[0]):
+            is_bare = not line.strip(" \t" + marker[0])
+            if is_bare and _closes_fence(marker, fence, raw_lines[i:]):
                 fence = None
                 continue
         if fence is not None:

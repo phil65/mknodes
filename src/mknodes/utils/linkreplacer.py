@@ -23,17 +23,41 @@ logger = log.get_logger(__name__)
 AUTOLINK_RE = r"\[([^\]]+)\]\((([^)/]+\.(md|png|jpg))(#[^)\s]*)?)\)"
 
 
+def quote_path(path: str) -> str:
+    """Encode the characters of a file path which have a meaning in (Markdown) links."""
+    return re.sub(r"[\s%?#()<>\"\\]", lambda m: urllib.parse.quote(m[0]), path)
+
+
+def _mask_code(markdown: str) -> str:
+    """Return a text of the same length without code blocks / inline code."""
+    from mknodes.build import refcheck
+
+    lines = markdown.split("\n")
+    masked: list[str] = ["]" * len(line) for line in lines]  # (can't be part of a link title)
+    for lineno, line in refcheck.iter_markdown_lines(markdown):
+        masked[lineno - 1] = line.ljust(len(lines[lineno - 1]))
+    return "\n".join(masked)
+
+
 class LinkReplacer:
     def __init__(self) -> None:
         self.mapping: collections.defaultdict[str, list[str]] = collections.defaultdict(list[str])
         self.page_url = ""
 
-    def __call__(self, match: re.Match[str]) -> str:
+    def _get_replacement(self, link: str, match: re.Match[str]) -> str:
+        """Return the new link.
+
+        Args:
+            link: The link as written on the page
+            match: Match for the link (code in its title is blanked out)
+        """
+        start = match.start()
+        title = link[match.start(1) - start : match.end(1) - start]
         filename = urllib.parse.unquote(match.group(3).strip())
         if filename not in self.mapping:
-            if match.string[match.start() - 1 : match.start()] == "!":
-                return match.group(0)  # an image of a file we don't know: keep it
-            return f"`{match.group(1)}`"
+            if match.string[start - 1 : start] == "!":
+                return link  # an image of a file we don't know: keep it
+            return f"`{title}`"
         filenames = self.mapping[filename]
         # A file next to the page wins (the link is relative to the page).
         sibling = posixpath.join(posixpath.dirname(self.page_url), filename)
@@ -44,14 +68,17 @@ class LinkReplacer:
             if len(filenames) > 1:
                 text = "%s: %s has %s targets"
                 logger.debug(text, self.page_url, match.group(3), len(filenames))
-        new_link = htmlfilters.relative_url(self.page_url, target) + (match.group(5) or "")
-        return match.group(0).replace(match.group(2), new_link)
-        # new_text = new_text.replace("\\", "/")
-        # text = "LinkReplacer: : %s -> %s"
-        # logger.debug(text, match.group(3), new_text)
+        url = htmlfilters.relative_url(quote_path(self.page_url), quote_path(target))
+        return f"[{title}]({url}{match.group(5) or ''})"
 
     def replace(self, markdown: str, uri: str) -> str:
         if uri.endswith("SUMMARY.md"):
             return markdown
         self.page_url = uri
-        return re.sub(AUTOLINK_RE, self, markdown)
+        parts: list[str] = []
+        end = 0
+        for match in re.finditer(AUTOLINK_RE, _mask_code(markdown)):
+            link = markdown[match.start() : match.end()]
+            parts += [markdown[end : match.start()], self._get_replacement(link, match)]
+            end = match.end()
+        return "".join([*parts, markdown[end:]])
