@@ -242,3 +242,20 @@ def test_project_without_pyproject(project: pathlib.Path):
     assert "pypi.org" not in str(config)
     _build(project)
     assert "<h1" in (project / "site" / "guide" / "index.html").read_text(encoding="utf-8")
+
+
+def test_docs_dir_setting(project: pathlib.Path):
+    settings = '[tool.mknodes]\ndocs-dir = "documentation"\n'
+    _write(project, pyproject_toml=PYPROJECT + settings, docs__index_md="# Old\n")
+    _write(project, mkdocs_yml="site_name: Demo\n", documentation__index_md="# Home\n")
+    assert _generate(project)["docs_dir"] == "documentation"
+    _build(project)
+    assert ">Home<" in (project / "site" / "index.html").read_text(encoding="utf-8")
+    assert (project / "site" / "Development" / "license" / "index.html").is_file()
+
+
+def test_docs_dir_of_site_config(project: pathlib.Path):
+    _write(project, pyproject_toml=PYPROJECT, documentation__index_md="# Home\n")
+    (project / "mkdocs.yml").write_text("site_name: Demo\ndocs_dir: documentation\n")
+    assert "docs_dir" not in _generate(project)
+    assert _generate(project, generated_dir="gen")["docs_dir"] == "gen"

@@ -376,8 +376,10 @@ class ZensicalWriter(Writer):
                 cfg[key] = value
         if "site_name" not in cfg and not src.get("site_name"):
             cfg["site_name"] = self.settings.project_dir.name
+        # The `docs-dir` / `generated-dir` settings are unknown to the engine.
         gen_dir = self.settings.resolved_generated_dir
-        if gen_dir.resolve() != self.settings.resolved_docs_dir.resolve():
+        engine_docs_dir = self.settings.project_dir / (src.get("docs_dir") or "docs")
+        if gen_dir.resolve() != engine_docs_dir.resolve():
             rel_docs = os.path.relpath(gen_dir, self.settings.project_dir)
             cfg["docs_dir"] = pathlib.Path(rel_docs).as_posix()
         if self.settings.site_dir:
