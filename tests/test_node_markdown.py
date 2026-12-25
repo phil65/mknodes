@@ -350,3 +350,19 @@ def test_tree_view_of_folder(tmp_path: pathlib.Path, kwargs: dict, lines: list[s
     assert node.get_text().splitlines() == [tmp_path.name, *lines]
     text = mk.MkTreeView(str(tmp_path), include_patterns="b*").get_text()
     assert text.endswith(" b.py (0 Bytes)")
+
+
+@pytest.mark.parametrize("flavor", ["github", "myst", "mdbook"])
+def test_annotations_of_tabs(flavor: str):
+    tab = mk.MkTab("Some text (1)", title="Tab")
+    tab.annotations[1] = "The annotation"
+    for node in (tab, mk.MkTabbed([tab])):
+        markdown = node.to_markdown(flavor=flavor)
+        assert markdown.count("Some text (1)\n\n1.  The annotation") == 1
+
+
+def test_search_exclusion_of_header():
+    header = mk.MkHeader("Head", exclude_from_search=True)
+    assert header.to_markdown() == "## Head { data-search-exclude }"
+    for flavor in ("github", "myst", "mdbook"):
+        assert header.to_markdown(flavor=flavor) == "## Head"

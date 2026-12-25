@@ -287,7 +287,7 @@ def render_compact_admonition(node: mk.MkCompactAdmonition, r: base.Renderer) ->
 @MystRenderer.rule(mk.MkTab)
 def render_tab(node: mk.MkTab, r: base.Renderer) -> str:
     """A single tab outside a tab container: a dropdown."""
-    text = r.render_children(node.get_items())
+    text = github.tab_content(node, r)
     return dropdown(node.title, text, open_=bool(node.select))
 
 
@@ -300,7 +300,7 @@ def render_tab_container(node: mk.MkTabContainer, r: base.Renderer) -> str:
     selected = node.select_tab if node.select_tab is not None else 0
     if isinstance(selected, str):
         selected = node._get_tab_pos(selected)
-    items = [(tab.title, r.render_children(tab.get_items())) for tab in tabs]
+    items = [(tab.title, github.tab_content(tab, r)) for tab in tabs]
     return tab_set(items, selected)
 
 

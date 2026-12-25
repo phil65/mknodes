@@ -319,9 +319,17 @@ def render_badge(node: mk.MkBadge, r: base.Renderer) -> str:
     return f"[{image}]({target})" if (target := node.get_url()) else image
 
 
+def tab_content(node: mk.MkTab, r: base.Renderer) -> str:
+    """Return the content of a tab, its annotations as list below."""
+    text = r.render_children(node.get_items())
+    if node.annotations:
+        text = f"{text}\n\n{r.render_markdown(node.annotations)}"
+    return text
+
+
 @GithubRenderer.rule(mk.MkTab)
 def render_tab(node: mk.MkTab, r: base.Renderer) -> str:
-    text = r.render_children(node.get_items())
+    text = tab_content(node, r)
     return details(node.title, text, open_=bool(node.select))
 
 
@@ -336,7 +344,7 @@ def render_tab_container(node: mk.MkTabContainer, r: base.Renderer) -> str:
         selected = node._get_tab_pos(selected)
     parts = []
     for i, tab in enumerate(tabs):
-        text = r.render_children(tab.get_items())
+        text = tab_content(tab, r)
         parts.append(details(tab.title, text, open_=i == selected))
     return "\n".join(parts)
 
