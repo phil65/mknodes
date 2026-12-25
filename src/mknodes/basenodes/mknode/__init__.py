@@ -274,7 +274,7 @@ class MkNode:
     def get_tree_repr(
         self,
         max_depth: int | None = None,
-        style: treestyles.TreeStyleStr | tuple[str, str, str, str] | None = None,
+        style: treestyles.TreeStyleStr | tuple[str, ...] | None = None,
         detailed: bool = True,
     ) -> str:
         def formatter(x: object) -> str:

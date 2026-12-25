@@ -317,3 +317,36 @@ def test_cli_doc_of_positional_argument():
 def test_code_title(title: str, expected: str):
     html = unescape(mk.MkCode("x", title=title).to_html())
     assert f'<span class="filename">{expected}</span>' in html
+
+
+def test_commented_code_keeps_comments_and_line_numbers():
+    code = "# one\n\na = 1\n\nb = 2\n\n#two\nc = 3\n"
+    sections = list(mk.MkCommentedCode(code, linenums=1).iter_code_sections())
+    assert [(i.typ, i.code, i.start_line) for i in sections] == [
+        ("comment", "one", None),
+        ("code", "a = 1\n\nb = 2", 3),
+        ("comment", "two", None),
+        ("code", "c = 3", 8),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "lines"),
+    [
+        ({"include_patterns": "*.py"}, ["├── sub", "│   ╰── b.py", "╰── a.py"]),
+        ({"exclude_patterns": ["*.py", "s?b"]}, ["├── a.pyc", "╰── c++.txt"]),
+        (
+            {"exclude_patterns": "c++.txt", "style": "ascii"},
+            ["|-- sub", "|   +-- b.py", "|-- a.py", "+-- a.pyc"],
+        ),
+        ({"include_patterns": "b*", "style": ("| ", "> ", "L ")}, ["L sub", "    L b.py"]),
+    ],
+)
+def test_tree_view_of_folder(tmp_path: pathlib.Path, kwargs: dict, lines: list[str]):
+    (tmp_path / "sub").mkdir()
+    for name in ("a.py", "a.pyc", "c++.txt", "sub/b.py"):
+        (tmp_path / name).touch()
+    node = mk.MkTreeView(str(tmp_path), show_size=False, show_icons=False, **kwargs)
+    assert node.get_text().splitlines() == [tmp_path.name, *lines]
+    text = mk.MkTreeView(str(tmp_path), include_patterns="b*").get_text()
+    assert text.endswith(" b.py (0 Bytes)")
