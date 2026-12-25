@@ -1,6 +1,6 @@
+from html.parser import HTMLParser
 import os
 import tomllib
-
 from typing import Any, Literal, cast
 from xml.etree import ElementTree as ET
 
@@ -9,6 +9,70 @@ from mknodes.utils import log, pathhelpers, resources, xmlhelpers as xml
 
 
 logger = log.get_logger(__name__)
+
+_VOID_ELEMENTS = frozenset({
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
+})
+
+
+class _HTMLToElementParser(HTMLParser):
+    """Parse an HTML fragment into an ElementTree element, handling HTML5 void elements."""
+
+    def __init__(self, root_tag: str = "p") -> None:
+        super().__init__(convert_charrefs=True)
+        self.root = ET.Element(root_tag)
+        self._stack: list[ET.Element] = [self.root]
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        elem = ET.SubElement(
+            self._stack[-1],
+            tag,
+            {k: (v if v is not None else "") for k, v in attrs},
+        )
+        if tag.lower() not in _VOID_ELEMENTS:
+            self._stack.append(elem)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        ET.SubElement(
+            self._stack[-1],
+            tag,
+            {k: (v if v is not None else "") for k, v in attrs},
+        )
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_lower = tag.lower()
+        for idx in range(len(self._stack) - 1, 0, -1):
+            if self._stack[idx].tag.lower() == tag_lower:
+                del self._stack[idx:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        parent = self._stack[-1]
+        if len(parent):
+            parent[-1].tail = (parent[-1].tail or "") + data
+        else:
+            parent.text = (parent.text or "") + data
+
+
+def _parse_html_fragment(html: str, root_tag: str = "p") -> ET.Element:
+    parser = _HTMLToElementParser(root_tag=root_tag)
+    parser.feed(html)
+    parser.close()
+    return parser.root
+
 
 SCROLLREVEAL_LINK = "https://cdn.jsdelivr.net/npm/scrollreveal@3.4.0/dist/scrollreveal.min.js"
 JQUERY_LINK = "https://code.jquery.com/jquery-2.2.4.min.js"
@@ -87,8 +151,7 @@ class MkTimelineItem(mknode.MkNode):
             xml.Header(2, self.title, parent=content_div)
         if self.label:
             xml.Div("date", text=self.label, parent=content_div)
-        text = f"<p>\n{self.content.to_html()}\n</p>"
-        content_div.append(ET.fromstring(text))
+        content_div.append(_parse_html_fragment(f"\n{self.content.to_html()}\n"))
         if self.link:
             xml.A("bnt-more", href=self.link, text=self.button_text, parent=content_div)
         return root

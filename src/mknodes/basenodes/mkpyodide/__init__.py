@@ -1,3 +1,5 @@
+import hashlib
+import json
 from typing import Any
 
 from mknodes.basenodes import mknode
@@ -93,6 +95,22 @@ class PyodideTerminal {
 """
 
 
+def _default_terminal_id(
+    code: str,
+    imports: list[str],
+    init_code: str | None,
+    height: str,
+    width: str,
+    pyodide_version: str,
+) -> str:
+    payload = json.dumps(
+        [code, imports, init_code, height, width, pyodide_version],
+        separators=(",", ":"),
+    )
+    digest = hashlib.sha256(payload.encode()).hexdigest()[:12]
+    return f"pyodide-terminal-{digest}"
+
+
 class MkPyodideTerminal(mknode.MkNode):
     """Node for embedding a Pyodide terminal running Python code."""
 
@@ -135,7 +153,14 @@ class MkPyodideTerminal(mknode.MkNode):
         self.init_code = init_code
         self.height = height
         self.width = width
-        self.terminal_id = terminal_id or f"pyodide-terminal-{id(self)}"
+        self.terminal_id = terminal_id or _default_terminal_id(
+            code=self.code,
+            imports=self.imports,
+            init_code=self.init_code,
+            height=self.height,
+            width=self.width,
+            pyodide_version=pyodide_version,
+        )
         self.pyodide_version = pyodide_version
 
     def _build_node_resources(self) -> resources.Resources:
