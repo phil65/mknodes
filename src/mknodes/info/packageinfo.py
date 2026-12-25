@@ -124,6 +124,33 @@ class PyProjectDistribution(metadata.Distribution):
         return "\n".join(sections)
 
 
+class DistributionEntryPoints(epregistry.ModuleEntryPointRegistry[Any]):
+    """The entry points of a distribution (also of one which is not installed)."""
+
+    def __init__(self, distribution: metadata.Distribution, module: str | None = None) -> None:
+        super().__init__(module)
+        self._entry_points: dict[str, list[metadata.EntryPoint]] = {}
+        for ep in distribution.entry_points:
+            self._entry_points.setdefault(ep.group, []).append(ep)
+
+    @property
+    def cache(self) -> dict[str, list[metadata.EntryPoint]]:
+        """The entry points by group."""
+        return self._entry_points
+
+
+def load_command(entry_points: epregistry.ModuleEntryPointRegistry[Any]) -> Any:
+    """Return the object of the first console script (None: no script, or not importable)."""
+    if not (scripts := entry_points.get_group("console_scripts")):
+        return None
+    try:
+        return scripts[0].load()
+    except Exception as e:  # noqa: BLE001
+        # The dependencies of a project which is not installed can be missing.
+        logger.warning("Could not load the command %s: %r", scripts[0].value, e)
+        return None
+
+
 class PackageInfo:
     """Class containing metadata.distribution-related information."""
 
@@ -310,18 +337,17 @@ class PackageInfo:
     @functools.cached_property
     def cli_info(self) -> clinspector.CommandInfo | None:
         """Return a CLI info object containing infos about all CLI commands / options."""
-        if eps := self.entry_points.get_group("console_scripts"):
-            ep = eps[0].load()
-            qual_name = ep.__class__.__module__.lower()
-            if qual_name.startswith(("typer", "click")):
-                return clinspector.get_cmd_info(ep)
+        command = load_command(self.entry_points)
+        qual_name = type(command).__module__.lower()
+        if qual_name.startswith(("typer", "click")):
+            return clinspector.get_cmd_info(command)
         return None
 
     @functools.cached_property
     def entry_points(self) -> epregistry.ModuleEntryPointRegistry[Any]:
         """Get entry points for this package."""
         name = epregistry.distribution_to_package(self.package_name, fallback=True)
-        return epregistry.ModuleEntryPointRegistry(name)
+        return DistributionEntryPoints(self.distribution, name)
 
 
 if __name__ == "__main__":

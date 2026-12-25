@@ -62,13 +62,10 @@ class MkCliDoc(mktemplate.MkTemplate):
                 mod = importlib.import_module(module)
                 instance = getattr(mod, command)
             case None:
-                if cli_eps := self.ctx.metadata.entry_points.get_group("console_scripts"):
-                    module, command = cli_eps[0].value.split(":")
-                    prog_name = self.prog_name
-                    mod = importlib.import_module(module)
-                    instance = getattr(mod, command)
-                else:
-                    return None
+                from mknodes.info import packageinfo
+
+                instance = packageinfo.load_command(self.ctx.metadata.entry_points)
+                prog_name = self.prog_name
             case _:
                 instance = self.target
                 prog_name = self.prog_name

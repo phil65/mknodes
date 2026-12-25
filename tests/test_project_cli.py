@@ -46,13 +46,15 @@ def _no_git_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name)
 
 
-def _create_project(path: pathlib.Path, name: str, package: str) -> contexts.ProjectContext:
+def _create_project(
+    path: pathlib.Path, name: str, package: str, cli: str = CLI
+) -> contexts.ProjectContext:
     """Create a project (not installed) whose package has another name than itself."""
     subprocess.run(["git", "init", "-q", str(path)], check=True)
     folder = path / "src" / package
     folder.mkdir(parents=True)
     (folder / "__init__.py").touch()
-    (folder / "cli.py").write_text(CLI)
+    (folder / "cli.py").write_text(cli)
     (path / "pyproject.toml").write_text(
         f'[project]\nname = "{name}"\nversion = "0.1"\n'
         f'[project.scripts]\ndemo = "{package}.cli:app"\n'
@@ -63,28 +65,9 @@ def _create_project(path: pathlib.Path, name: str, package: str) -> contexts.Pro
 
 
 @pytest.fixture
-def _clean_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "path", list(sys.path))
-
-
-@pytest.fixture
-def ctx(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, _clean_path
-) -> contexts.ProjectContext:
-    """Context of a project whose command is found in the environment."""
-    from mknodes.info import packageinfo
-
-    class EntryPoints(packageinfo.epregistry.ModuleEntryPointRegistry):
-        @property
-        def cache(self):
-            from importlib.metadata import EntryPoint
-
-            ep = EntryPoint(name="demo", value="clidemo_a.cli:app", group="console_scripts")
-            return {"console_scripts": [ep]}
-
-    ctx = _create_project(tmp_path, "clidemo-a", "clidemo_a")
-    ctx.metadata.entry_points = EntryPoints()
-    return ctx
+def ctx(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> contexts.ProjectContext:
+    monkeypatch.setattr(sys, "path", list(sys.path))  # creating the context extends it
+    return _create_project(tmp_path, "clidemo-a", "clidemo_b")
 
 
 def test_command_without_target(ctx: contexts.ProjectContext):
@@ -107,8 +90,26 @@ def test_nav_without_target(ctx: contexts.ProjectContext):
 
 def test_links_of_command_table(ctx: contexts.ProjectContext):
     root = mk.MkNav(context=ctx)
-    root += mk.MkCliNav("clidemo_a.cli:app", section_name="CLI")
+    root += mk.MkCliNav("clidemo_b.cli:app", section_name="CLI")
     index = DocBuilder().build(root).pages["CLI/index.md"]
     assert "[`build-docs`](build_docs.md)" in index
     assert "[`check`](check.md)" in index
     assert "[`db-tools`](db-tools/)" in index
+
+
+def test_command_of_project_which_is_not_installed(ctx: contexts.ProjectContext):
+    assert ctx.metadata.cli_info is not None
+    assert [i.name for i in ctx.metadata.entry_points.get_group("console_scripts")] == ["demo"]
+    assert "console_scripts" in ctx.metadata.entry_points
+    assert "pipx" in [i.ID for i in ctx.metadata.package_repos]
+
+
+def test_command_with_missing_dependency(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    ctx = _create_project(tmp_path, "clidemo-c", "clidemo_c", cli="import no_such_module_x\n")
+    assert ctx.metadata.cli_info is None
+    assert "no_such_module_x" in caplog.text
+    assert mk.MkCliDoc(context=ctx).to_markdown().strip() == ""
+    assert mk.MkCliNav(context=ctx).get_children() == []

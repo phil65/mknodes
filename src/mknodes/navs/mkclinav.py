@@ -74,14 +74,10 @@ class MkCliNav(mknav.MkNav):
                 instance = getattr(mod, command)
                 self._cli_info = clinspector.get_cmd_info(instance, command=self.prog_name)
             case None:
-                if cli_eps := self.ctx.metadata.entry_points.get_group("console_scripts"):
-                    module, command = cli_eps[0].value.split(":")
-                    prog_name = self.prog_name or cli_eps[0].name
-                    mod = importlib.import_module(module)
-                    instance = getattr(mod, command)
-                    self._cli_info = clinspector.get_cmd_info(instance, command=prog_name)
-                else:
-                    return None
+                from mknodes.info import packageinfo
+
+                instance = packageinfo.load_command(self.ctx.metadata.entry_points)
+                self._cli_info = clinspector.get_cmd_info(instance, command=self.prog_name)
             case _:
                 self._cli_info = clinspector.get_cmd_info(self.target, command=self.prog_name)
 
