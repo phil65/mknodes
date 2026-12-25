@@ -231,12 +231,9 @@ class PackageInfo:
     @functools.cached_property
     def keywords(self) -> list[str]:
         """Return a list of keywords from metadata."""
-        kw = self.metadata.get("keywords", [])
-        if kw and "," in kw[0]:
-            return kw[0].split(",")
-        if kw:
-            return kw
-        return []
+        # (`metadata.json` splits the field at spaces)
+        text = self.distribution.metadata.get("Keywords") or ""
+        return [kw.strip() for kw in text.split("," if "," in text else None) if kw.strip()]
 
     @functools.cached_property
     def classifier_map(self) -> collections.defaultdict[str, list[str]]:

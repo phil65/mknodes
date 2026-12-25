@@ -51,15 +51,17 @@ def parse_dependencies(
 
     match source:
         case "extras":
+            table = "project.optional-dependencies"
             optional_deps = data.get("project", {}).get("optional-dependencies", {})
         case "groups":
+            table = "dependency-groups"
             optional_deps = data.get("dependency-groups", {})
 
     if not optional_deps:
         return []
 
     # Extract comments from raw content
-    comments = _extract_comments(toml_content, set(optional_deps.keys()))
+    comments = _extract_comments(toml_content, set(optional_deps.keys()), table)
 
     return [
         DependencyGroup(
@@ -71,8 +73,8 @@ def parse_dependencies(
     ]
 
 
-def _extract_comments(toml_content: str, dep_names: set[str]) -> dict[str, str]:
-    """Extract inline comments for each dependency group.
+def _extract_comments(toml_content: str, dep_names: set[str], table: str) -> dict[str, str]:
+    """Extract inline comments for each dependency group of given table.
 
     Handles both single-line and multi-line array definitions.
     """
@@ -84,8 +86,17 @@ def _extract_comments(toml_content: str, dep_names: set[str]) -> dict[str, str]:
     closing_pattern = re.compile(r"^\s*\]\s*#\s*(.+)$")
     # Pattern for multi-line opening: `name = [`
     opening_pattern = re.compile(r"^([\w-]+)\s*=\s*\[\s*$")
+    # Pattern for table headers: `[dependency-groups]`
+    table_pattern = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(#.*)?$")
     current_dep: str | None = None
+    current_table = ""
     for line in lines:
+        if not current_dep and (match := table_pattern.match(line)):
+            current_table = re.sub(r"\s*\.\s*", ".", match.group(1).replace('"', ""))
+            continue
+        if current_table != table:
+            continue
+
         # Check single-line definition
         if match := single_line_pattern.match(line):
             name, comment = match.groups()

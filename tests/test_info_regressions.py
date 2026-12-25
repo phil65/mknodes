@@ -15,6 +15,7 @@ from mknodes.info import (
     license as license_,
     linkprovider,
     packageinfo,
+    parse_deps,
 )
 from mknodes.info.pyproject import PyProject
 from mknodes.site import GeneratorSettings
@@ -284,3 +285,35 @@ def test_missing_dependency_of_package_is_not_hidden(tmp_path: pathlib.Path, no_
     _init_repo(tmp_path, "main")
     with pytest.raises(ModuleNotFoundError):
         folderinfo.FolderInfo(tmp_path).module  # noqa: B018
+
+
+@pytest.mark.parametrize(
+    ("keywords", "expected"),
+    [
+        (["docs", "static site", "markdown"], ["docs", "static site", "markdown"]),
+        (["docs markdown"], ["docs", "markdown"]),
+        ([], []),
+    ],
+)
+def test_keywords(tmp_path: pathlib.Path, keywords: list[str], expected: list[str]):
+    data = {"project": {"name": "demo", "keywords": keywords}}
+    dist = packageinfo.PyProjectDistribution(data, tmp_path)
+    assert packageinfo.PackageInfo("demo", distribution=dist).keywords == expected
+
+
+def test_comments_of_extra_and_group_with_the_same_name():
+    text = """\
+[project.optional-dependencies]
+dev = ["a"]  # The extra
+other = [
+    "x",
+]  # Other
+
+[ dependency-groups ]  # Groups
+dev = ["b"]  # The group
+other = ["y"]
+"""
+    extras = {i.name: i.description for i in parse_deps.parse_dependencies(text, "extras")}
+    assert extras == {"dev": "The extra", "other": "Other"}
+    groups = {i.name: i.description for i in parse_deps.parse_dependencies(text, "groups")}
+    assert groups == {"dev": "The group", "other": None}
