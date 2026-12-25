@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 import mknodes as mk
+from mknodes.info import contexts
 from mknodes.info.folderinfo import FolderInfo
-from mknodes.site import GeneratorSettings, generate_output, yamlconfig
+from mknodes.site import GeneratorSettings, defaultsite, generate_output, yamlconfig
 from mknodes.site.writers import get_writer
 from mknodes.site.writers.zensical import merge_markdown_extensions
 from mknodes.utils import icons
@@ -275,3 +276,55 @@ def test_default_website_with_mkdocs(project: pathlib.Path, theme: str, expected
     assert _generate(project, "mkdocs")["theme"] == expected
     _build(project, "mkdocs")
     assert (project / "site" / "Development" / "license" / "index.html").is_file()
+
+
+README = """\
+# Demo
+
+[![logo](docs/img/logo%201.png)](docs/guide.md "The guide") [contributing](CONTRIBUTING.md#how)
+[the docs](docs/), [root](/docs/guide.md?a=b), [missing](nothing.md), [anchor](#demo)
+![image](img.png) [site](https://a.b/docs/guide.md) [ref][label] `[code](docs/guide.md)`
+<a class="x" href="docs/guide.md"><img width="20" src='img.png'></a> [mail](mailto:a@b.c)
+
+[label]: <docs/guide.md> "Title"
+
+```
+[code](docs/guide.md)
+```
+"""
+START_PAGE = """\
+# Demo
+
+[![logo](img/logo%201.png)](guide.md "The guide") [contributing]({repo}/blob/main/CONTRIBUTING.md#how)
+[the docs]({repo}/tree/main/docs), [root](guide.md?a=b), [missing](nothing.md), [anchor](#demo)
+![image]({repo}/raw/main/img.png) [site](https://a.b/docs/guide.md) [ref][label] `[code](docs/guide.md)`
+<a class="x" href="guide.md"><img width="20" src='{repo}/raw/main/img.png'></a> [mail](mailto:a@b.c)
+
+[label]: <guide.md> "Title"
+
+```
+[code](docs/guide.md)
+```
+"""
+
+
+def test_links_of_readme_on_start_page(project: pathlib.Path):
+    _write(project, CONTRIBUTING_md="", img_png="", docs__guide_md="# Guide\n")
+    _write(project, README_md=README)
+    (project / "docs" / "img").mkdir()
+    (project / "docs" / "img" / "logo 1.png").touch()
+    repo = "https://github.com/a/demo"
+    metadata = contexts.PackageContext(repository_path=project, repository_url=f"{repo}/")
+    ctx = contexts.ProjectContext(metadata=metadata, docs_dir=project / "docs")
+    page = defaultsite.add_index_page(mk.MkNav(context=ctx))
+    assert page.get_children()[0].to_markdown() == START_PAGE.format(repo=repo)
+
+
+def test_strict_build_of_readme_with_links(project: pathlib.Path):
+    _write(project, pyproject_toml=PYPROJECT, mkdocs_yml="site_name: Demo\n")
+    _write(project, README_md="# Demo\n\nSee the [guide](docs/guide.md).\n")
+    _write(project, docs__guide_md="# Guide\n")
+    _generate(project)
+    assert "No issues found" in _build(project)
+    html = (project / "site" / "index.html").read_text(encoding="utf-8")
+    assert '<a href="guide/">guide</a>' in html
