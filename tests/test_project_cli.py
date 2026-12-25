@@ -1,0 +1,105 @@
+"""Docs of the command line tool of a project (CLI nodes without a target)."""
+
+import os
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+import pytest
+
+import mknodes as mk
+from mknodes.build import DocBuilder
+from mknodes.info import contexts
+
+
+if TYPE_CHECKING:
+    import pathlib
+
+
+CLI = '''\
+import typer
+
+app = typer.Typer(help="The demo tool.")
+db_tools = typer.Typer(help="Database.")
+app.add_typer(db_tools, name="db-tools")
+
+
+@app.command()
+def build_docs(path: str):
+    """Build the docs."""
+
+
+@app.command()
+def check():
+    """Check it."""
+
+
+@db_tools.command()
+def dump_all():
+    """Dump all."""
+'''
+
+
+@pytest.fixture(autouse=True)
+def _no_git_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in [name for name in os.environ if name.startswith("GIT_")]:  # set by git hooks
+        monkeypatch.delenv(name)
+
+
+def _create_project(path: pathlib.Path, name: str, package: str) -> contexts.ProjectContext:
+    """Create a project (not installed) whose package has another name than itself."""
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    folder = path / "src" / package
+    folder.mkdir(parents=True)
+    (folder / "__init__.py").touch()
+    (folder / "cli.py").write_text(CLI)
+    (path / "pyproject.toml").write_text(
+        f'[project]\nname = "{name}"\nversion = "0.1"\n'
+        f'[project.scripts]\ndemo = "{package}.cli:app"\n'
+        '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
+        f'[tool.hatch.build.targets.wheel]\npackages = ["src/{package}"]\n'
+    )
+    return contexts.ProjectContext.for_project(path)
+
+
+@pytest.fixture
+def _clean_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "path", list(sys.path))
+
+
+@pytest.fixture
+def ctx(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, _clean_path
+) -> contexts.ProjectContext:
+    """Context of a project whose command is found in the environment."""
+    from mknodes.info import packageinfo
+
+    class EntryPoints(packageinfo.epregistry.ModuleEntryPointRegistry):
+        @property
+        def cache(self):
+            from importlib.metadata import EntryPoint
+
+            ep = EntryPoint(name="demo", value="clidemo_a.cli:app", group="console_scripts")
+            return {"console_scripts": [ep]}
+
+    ctx = _create_project(tmp_path, "clidemo-a", "clidemo_a")
+    ctx.metadata.entry_points = EntryPoints()
+    return ctx
+
+
+def test_command_without_target(ctx: contexts.ProjectContext):
+    root = mk.MkCliDoc(context=ctx).to_markdown()
+    assert "The demo tool." in root
+    markdown = mk.MkCliDoc(prog_name="build-docs", context=ctx).to_markdown()
+    assert "## build-docs\n\nBuild the docs." in markdown
+    assert "Dump all." in mk.MkCliDoc(prog_name="db-tools.dump-all", context=ctx).to_markdown()
+
+
+def test_nav_without_target(ctx: contexts.ProjectContext):
+    root = mk.MkNav(context=ctx)
+    root += mk.MkCliNav(section_name="CLI")
+    pages = DocBuilder().build(root).pages
+    assert "Build the docs." in pages["CLI/build_docs.md"]
+    assert "Check it." in pages["CLI/check.md"]
+    assert "Dump all." in pages["CLI/db-tools/dump_all.md"]
+    assert not any("The demo tool." in md for path, md in pages.items() if "index" not in path)

@@ -64,7 +64,7 @@ class MkCliDoc(mktemplate.MkTemplate):
             case None:
                 if cli_eps := self.ctx.metadata.entry_points.get_group("console_scripts"):
                     module, command = cli_eps[0].value.split(":")
-                    prog_name = cli_eps[0].name
+                    prog_name = self.prog_name
                     mod = importlib.import_module(module)
                     instance = getattr(mod, command)
                 else:
