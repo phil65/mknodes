@@ -291,9 +291,12 @@ def test_size_of_card():
 def test_include_without_front_matter(tmp_path: pathlib.Path):
     text = "---\ntitle: Foo\n---\n# Hi\n"
     for name in ("page.md", "page.txt"):
-        (tmp_path / name).write_text(text)
+        (tmp_path / name).write_text(text, newline="\n")
     assert mk.MkInclude(str(tmp_path / "page.md")).to_markdown() == "# Hi\n"
     assert mk.MkInclude(tmp_path / "page.txt").to_markdown() == text
+    (tmp_path / "windows.md").write_bytes(text.replace("\n", "\r\n").encode())
+    assert mk.MkInclude(str(tmp_path / "windows.md")).to_markdown() == "# Hi\r\n"
+    assert mk.MkPage.from_file(tmp_path / "windows.md").metadata.title == "Foo"
 
 
 def test_cli_doc_of_positional_argument():
