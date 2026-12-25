@@ -233,3 +233,12 @@ def test_license_files(project: pathlib.Path, names: list[str], expected: list[s
     info = FolderInfo(project)
     assert [p.relative_to(project).as_posix() for p in info.license_file_paths] == expected
     assert info.license_text == ("\n\n".join(f"Text of {n}" for n in expected) or None)
+
+
+def test_project_without_pyproject(project: pathlib.Path):
+    _write(project, mkdocs_yml="site_name: Docs only\n", docs__guide_md="# Guide\n")
+    config = _generate(project)
+    assert config["nav"]
+    assert "pypi.org" not in str(config)
+    _build(project)
+    assert "<h1" in (project / "site" / "guide" / "index.html").read_text(encoding="utf-8")

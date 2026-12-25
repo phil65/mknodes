@@ -89,7 +89,10 @@ class FolderInfo:
             self.path = pathlib.Path(path or ".").resolve()
         else:
             self.path = pathlib.Path(self.git.working_dir)
-        self.pyproject = pyproject.PyProject(self.path)
+        if (self.path / "pyproject.toml").is_file():
+            self.pyproject = pyproject.PyProject(self.path)
+        else:  # e.g. docs only, or a project with setup.py
+            self.pyproject = pyproject.PyProject.empty()
         self.mkdocs_config = mkdocsconfigfile.MkDocsConfigFile()
         if (mk_path := self.path / "mkdocs.yml").exists():
             with contextlib.suppress(yamling.YAMLError):
@@ -303,12 +306,13 @@ class FolderInfo:
                 continue
             if icon := icons.icon_for_url(link):
                 result.append(dict(icon=icon, link=link))
-        result.append(
-            dict(
-                icon="fa-brands:python",
-                link=f"https://pypi.org/project/{self.distribution_name}/",
-            ),
-        )
+        if self.info.name:  # (a folder without a Python project has none)
+            result.append(
+                dict(
+                    icon="fa-brands:python",
+                    link=f"https://pypi.org/project/{self.distribution_name}/",
+                ),
+            )
         return result
 
     @functools.cached_property
