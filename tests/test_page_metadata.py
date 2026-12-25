@@ -44,6 +44,44 @@ def test_parsing_metadata():
     assert parsed.as_page_header() == EXPECTED
 
 
+@pytest.mark.parametrize(
+    ("value", "title"),
+    [
+        ("1.10", "1.10"),
+        ("2024", "2024"),
+        ("2024-01-01", "2024-01-01"),
+        ("yes", "yes"),
+        ("'a: b'", "a: b"),
+        ("null", None),
+        ("", None),
+        ("[a, b]", None),
+    ],
+)
+def test_parsed_title_is_text(value: str, title: str | None):
+    parsed, rest = mk.Metadata.parse(f"---\ntitle: {value}\nstatus: new\n---\ntext")
+    assert parsed.title == title
+    assert parsed.status == "new"
+    assert rest == "text"
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "\nIntro\n\n",
+        "\nNote: read this first\n\n",
+        "Intro\n",
+        "# Heading\n",
+        "- a\n- b\n",
+        "* a\n* b\n",
+        "title: a: b\n",
+        "\n",
+    ],
+)
+def test_only_a_mapping_is_metadata(header: str):
+    text = f"---\n{header}---\nmore"
+    assert mk.Metadata.parse(text) == ({}, text)
+
+
 def test_metadata_inheritance():
     nav = mk.MkNav()
     nav.metadata["test"] = "Test"

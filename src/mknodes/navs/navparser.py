@@ -7,6 +7,8 @@ import re
 from typing import TYPE_CHECKING, Any
 from urllib import parse
 
+import yaml
+
 from mknodes.basenodes import mkcode
 from mknodes.navs import mknav
 from mknodes.pages import metadata, mkpage
@@ -79,7 +81,12 @@ def str2node(
 
 def _add_file_content(page: mk.MkPage, path: pathlib.Path) -> None:
     """Add the text of a file to a page, its front matter fills the unset page metadata."""
-    data, text = metadata.Metadata.parse(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    try:
+        data, text = metadata.Metadata.parse(text)
+    except yaml.YAMLError as e:  # e.g. unknown tags
+        logger.warning("Showing the front matter of %s as text: %s", path, e)
+        data = metadata.Metadata()
     page.metadata.update({k: v for k, v in data.items() if page.metadata.get(k) is None})
     page += text
 

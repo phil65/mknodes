@@ -1,16 +1,22 @@
 import re
 from typing import TYPE_CHECKING, Any, Literal, Self
 
+import yaml
 import yamling
+
+from mknodes.utils import log
 
 
 if TYPE_CHECKING:
     from mknodes.data import datatypes
 
 
+logger = log.get_logger(__name__)
+
 HEADER = "---\n{options}---\n"
 
-HEADER_RE = re.compile(r"\A-{3}\n([\S\s]*?)^-{3}(\n|$)", re.MULTILINE)
+# A blank line after the first `---` makes it a horizontal rule (as in Pandoc).
+HEADER_RE = re.compile(r"\A-{3}\n(?!\s*\n)([\S\s]*?)^-{3}(\n|$)", re.MULTILINE)
 
 
 SectionStr = Literal["navigation", "toc", "path", "tags", "footer", "feedback"]
@@ -199,14 +205,15 @@ class Metadata(dict[str, Any]):
 
     @classmethod
     def parse(cls, text: str) -> tuple[Self, str]:
-        """Parse given text for metadata and return a (Metadata, Rest-from-text) tuple."""
-        dct: dict[str, Any] = {}
-        if match := HEADER_RE.match(text):
-            content = match[1]
-            # Page text is data: a safe load, `!!python/...` tags must not run code.
-            dct = yamling.load_yaml(content, mode="safe") or {}
-            text = text[match.span()[1] :]
-        return cls(**dct), text
+        """Parse given text for metadata and return a (Metadata, Rest-from-text) tuple.
+
+        Only a YAML mapping is metadata. Anything else between the first two `---`
+        (like text between horizontal rules) stays in the text.
+        """
+        match = HEADER_RE.match(text)
+        if not match or (dct := _load_header(match[1])) is None:
+            return cls(), text
+        return cls(**dct), text[match.end() :]
 
     def __str__(self) -> str:
         dct = {k: v for k, v in self.items() if v is not None}
@@ -216,6 +223,30 @@ class Metadata(dict[str, Any]):
         """Format metadata in Page header format (with --- separators)."""
         text = str(self)
         return HEADER.format(options=text) if text else ""
+
+
+def _load_header(content: str) -> dict[str, Any] | None:
+    """Return the metadata of a page header (None if it isn't a YAML mapping)."""
+    if not content:
+        return {}
+    try:
+        node = yaml.compose(content, Loader=yaml.SafeLoader)
+    except yaml.YAMLError as e:
+        logger.warning("Page starts with `---`, but not with valid metadata: %s", e)
+        return None
+    if not isinstance(node, yaml.MappingNode):
+        return None
+    # Page text is data: a safe load, `!!python/...` tags must not run code.
+    data = yamling.load_yaml(content, mode="safe")
+    dct = {str(k): v for k, v in data.items()}
+    title = dct.get("title")
+    if isinstance(title, list | dict):
+        logger.warning("Ignoring a page title which isn't text: %r", title)
+        dct["title"] = None
+    elif title is not None:  # as written: `title: 1.10`, `title: 2024-01-01`
+        written = {k.value: v.value for k, v in node.value if isinstance(k, yaml.ScalarNode)}
+        dct["title"] = str(written.get("title", title))
+    return dct
 
 
 if __name__ == "__main__":

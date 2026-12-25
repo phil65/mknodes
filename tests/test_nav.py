@@ -118,6 +118,28 @@ def test_folder_uses_front_matter(tmp_path: pathlib.Path):
         assert body.strip() == text
 
 
+def test_folder_with_unusual_front_matter(tmp_path: pathlib.Path):
+    (tmp_path / "index.md").write_text(_page_file("2024", "Index"), "utf-8")
+    (tmp_path / "v1.md").write_text(_page_file("1.0", "Version"), "utf-8")
+    (tmp_path / "list.md").write_text(_page_file("[a, b]", "List"), "utf-8")
+    invalid = "---\ntitle: {{ title }}\n---\n\nText\n"
+    (tmp_path / "invalid.md").write_text(invalid, "utf-8")
+    rules = "---\n\nNote: read this\n\n---\n\nmore"
+    (tmp_path / "rules.md").write_text(rules, "utf-8")
+    nav = mk.MkNav()
+    nav.parse.folder(tmp_path)
+    output = DocBuilder(render_jinja=False).build(nav)
+    assert _targets(output.nav) == {
+        "2024": "index.md",
+        "invalid": "invalid.md",
+        "list": "list.md",
+        "rules": "rules.md",
+        "1.0": "v1.md",
+    }
+    assert output.pages["invalid.md"].endswith(invalid)
+    assert output.pages["rules.md"].endswith(rules)
+
+
 def test_folder_index_page_title_without_front_matter(tmp_path: pathlib.Path):
     (tmp_path / "index.md").write_text("Index text", "utf-8")
     nav = mk.MkNav()
