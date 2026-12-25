@@ -463,7 +463,7 @@ def test_license_text_without_license_file_comes_from_the_store(monkeypatch, tmp
     store = InputStore()
     store.entries["license", "mit"] = inputs.InputEntry({"content": "MIT text"}, "", "tests")
     info = folderinfo.FolderInfo(pathlib.Path(__file__).parents[1])
-    monkeypatch.setattr(folderinfo.FolderInfo, "license_file_path", None)
+    monkeypatch.setattr(folderinfo.FolderInfo, "license_file_paths", [])
     monkeypatch.setattr(type(info.info), "license_name", property(lambda _self: "MIT"))
     with inputs.use_store(store):
         assert info.license_text == "MIT text"

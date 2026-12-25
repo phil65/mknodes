@@ -49,6 +49,13 @@ GITHUB_REGEX = re.compile(
     r"(?=[\/#?]|$)"
 )
 
+# LICENSE.rst, LICENCE, LICENSE-MIT, COPYING, COPYING.LESSER, ...
+LICENSE_FILE_REGEX = re.compile(
+    r"(licen[sc]e|copying)(-[\w.-]+?)?(\.(md|txt|rst|adoc|lesser))?", re.IGNORECASE
+)
+# SPDX expressions of several licenses, licenses which are not on the SPDX list
+NO_SINGLE_LICENSE_REGEX = re.compile(r"\s(OR|AND|WITH)\s|^LicenseRef-")
+
 
 @dataclasses.dataclass(frozen=True)
 class PackageExtra:
@@ -241,28 +248,48 @@ class FolderInfo:
         return None
 
     @functools.cached_property
-    def license_file_path(self) -> pathlib.Path | None:
-        """Return license file path (relative to project root) from metadata."""
-        for path in ["LICENSE", "LICENSE.md", "LICENSE.txt"]:
-            if (file_path := self.path / path).exists():
-                return file_path
+    def license_file_paths(self) -> list[pathlib.Path]:
+        """Return the license files of the project (several for dual licensing)."""
+        for name in ["LICENSE", "LICENSE.md", "LICENSE.txt"]:
+            if (path := self.path / name).is_file():
+                return [path]
+        patterns = self.pyproject.project.get("license-files")
+        if isinstance(patterns, list):
+            # PEP 639: relative patterns, without parent folders
+            patterns = [i for i in patterns if not i.startswith("/") and ".." not in i]
+            found = [path for i in patterns for path in sorted(self.path.glob(i)) if path.is_file()]
+            if found:
+                return list(dict.fromkeys(found))
+        if found := [p for p in self.path.iterdir() if LICENSE_FILE_REGEX.fullmatch(p.name)]:
+            return sorted(p for p in found if p.is_file())
         if file := self.info.metadata.get("license_file"):
-            return self.path / file if isinstance(file, str) else self.path / file[0]
-        return None
+            path = self.path / (file if isinstance(file, str) else file[0])
+            return [path] if path.is_file() else []
+        return []
+
+    @property
+    def license_file_path(self) -> pathlib.Path | None:
+        """Return the path of the (first) license file."""
+        return next(iter(self.license_file_paths), None)
 
     @functools.cached_property
     def license_text(self) -> str | None:
         """Return full license text.
 
-        Text comes either from a local license file or from a template populated with
-        metadata.
+        Text comes either from the local license files or, for a single SPDX license,
+        from the SPDX license list.
         """
-        if self.license_file_path:
-            return self.license_file_path.read_text(encoding="utf-8")
-        if license_name := self.info.license_name:
+        if paths := self.license_file_paths:
+            return "\n\n".join(path.read_text(encoding="utf-8") for path in paths)
+        license_name = self.info.license_name
+        if not license_name or NO_SINGLE_LICENSE_REGEX.search(license_name):
+            return None
+        try:
             # SPDX text: an external input (inputs store kind `license`, lock file).
             return inputs.get_input("license", name=license_name)["content"]
-        return None
+        except ValueError:
+            logger.warning("No license text for %r: not a license known by SPDX", license_name)
+            return None
 
     @functools.cached_property
     def social_info(self) -> list[dict[str, str]]:

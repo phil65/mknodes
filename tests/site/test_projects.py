@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 import mknodes as mk
+from mknodes.info.folderinfo import FolderInfo
 from mknodes.site import GeneratorSettings, generate_output, yamlconfig
 from mknodes.site.writers import get_writer
 from mknodes.site.writers.zensical import merge_markdown_extensions
@@ -190,3 +191,45 @@ def test_mkdocstrings_plugin_without_options(project: pathlib.Path):
     _write(project, pyproject_toml=PYPROJECT)
     (project / "mkdocs.yml").write_text("site_name: Demo\nplugins:\n  - mkdocstrings\n")
     assert _generate(project)["INHERIT"] == "mkdocs.yml"
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        'license = "MIT OR Apache-2.0"',
+        'license = "LicenseRef-Proprietary"',
+        'classifiers = ["License :: OSI Approved :: BSD License"]',
+    ],
+)
+def test_license_without_text(project: pathlib.Path, lines: str, monkeypatch: pytest.MonkeyPatch):
+    from mknodes.info import license as license_
+
+    async def get_db() -> list[dict[str, Any]]:
+        return []
+
+    monkeypatch.setattr(license_, "get_db", get_db)
+    _write(project, pyproject_toml=PYPROJECT + lines)
+    assert FolderInfo(project).context.license_text is None
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["LICENSE", "LICENSE-MIT"], ["LICENSE"]),
+        (["LICENSE.rst"], ["LICENSE.rst"]),
+        (["LICENCE", "licenses.py"], ["LICENCE"]),
+        (["LICENSE-MIT", "LICENSE-APACHE"], ["LICENSE-APACHE", "LICENSE-MIT"]),
+        (["COPYING"], ["COPYING"]),
+        (["legal/one.txt", "COPYING"], ["legal/one.txt"]),
+        (["README.md"], []),
+    ],
+)
+def test_license_files(project: pathlib.Path, names: list[str], expected: list[str]):
+    text = f'{PYPROJECT}license-files = ["legal/*", "../*", "/x"]'
+    _write(project, pyproject_toml=text)
+    (project / "legal").mkdir()
+    for name in names:
+        (project / name).write_text(f"Text of {name}")
+    info = FolderInfo(project)
+    assert [p.relative_to(project).as_posix() for p in info.license_file_paths] == expected
+    assert info.license_text == ("\n\n".join(f"Text of {n}" for n in expected) or None)
