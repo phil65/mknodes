@@ -237,7 +237,7 @@ class FolderInfo:
         if style := self.pyproject.docstring_style:
             return style
         if section := self.mkdocs_config.mkdocstrings_config:
-            return section.get("options", {}).get("docstring_style")
+            return (section.get("options") or {}).get("docstring_style")
         return None
 
     @functools.cached_property

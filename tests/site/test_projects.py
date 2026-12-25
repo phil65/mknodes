@@ -184,3 +184,9 @@ def test_mkdocstrings_directives_only_with_plugin(
     (project / "mkdocs.yml").write_text(f"site_name: Demo\n{config}\n")
     renderer = get_writer("zensical")(GeneratorSettings.load(project)).get_renderer()
     assert ("::: textwrap" in mk.MkDocStrings("textwrap").to_markdown(renderer)) is expected
+
+
+def test_mkdocstrings_plugin_without_options(project: pathlib.Path):
+    _write(project, pyproject_toml=PYPROJECT)
+    (project / "mkdocs.yml").write_text("site_name: Demo\nplugins:\n  - mkdocstrings\n")
+    assert _generate(project)["INHERIT"] == "mkdocs.yml"
