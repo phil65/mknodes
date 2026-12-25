@@ -129,3 +129,12 @@ def test_badge_without_value():
 def test_badge_keeps_zero():
     assert mk.MkBadge("foo", 0).get_data() == mk.MkBadge("foo", "0").get_data()
     assert "foo-0-" in mk.MkBadge(("foo", 0)).to_markdown(flavor="github")
+
+
+def test_definition_list_with_several_entries():
+    node = mk.MkDefinitionList({"A": "one", "B": ["two", "three"], "C": "four"})
+    html = "".join(node.to_html().split())
+    assert html == (
+        "<dl><dt>A</dt><dd>one</dd><dt>B</dt><dd><p>two</p><p>three</p></dd>"
+        "<dt>C</dt><dd>four</dd></dl>"
+    )
