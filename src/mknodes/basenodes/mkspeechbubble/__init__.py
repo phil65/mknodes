@@ -1,6 +1,7 @@
 from typing import Any, Literal, TYPE_CHECKING
 
-from mknodes.basenodes import mkcontainer
+from mknodes import rendering
+from mknodes.basenodes import mkcontainer, mktext
 from mknodes.utils import log, resources
 
 if TYPE_CHECKING:
@@ -28,8 +29,14 @@ class MkSpeechBubble(mkcontainer.MkContainer):
 
     def to_md_unprocessed(self) -> str:
         klass = f"speech {self.arrow}" if self.arrow else "speech"
-        # The content is Markdown (parsed due to `markdown="1"`), so it doesn't get escaped.
-        text = super().to_md_unprocessed()
+        # The content is Markdown (parsed due to `markdown="1"`): only tags in texts get escaped.
+        renderer = rendering.current()
+        parts = []
+        for item in self.get_items():
+            markdown = renderer.render_child(item).markdown
+            is_text = mktext.is_plain_text(item)
+            parts.append(mktext.escape_tags(markdown) if is_text else markdown)
+        text = self.block_separator.join(parts)
         return f'<div class="{klass}" markdown="1">\n{text}\n</div>'
 
 

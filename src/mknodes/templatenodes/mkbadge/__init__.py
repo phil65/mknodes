@@ -103,6 +103,8 @@ class MkBadge(mkimage.MkImage):
         else:
             self.label = label
             self.value = value
+        if self.value is not None:  # numbers, too
+            self.value = str(self.value)
         self.font_size = font_size
         self.font_name = font_name
         self.num_padding_chars = num_padding_chars

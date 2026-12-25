@@ -1,10 +1,18 @@
 """Markdown of nodes with several / nested children, badges and install guides."""
 
+from html import escape
+from typing import TYPE_CHECKING
+
+import markdown
 import pytest
 
 import mknodes as mk
 from mknodes.basenodes.mkfootnotes import MkFootNote
 from mknodes.info import contexts
+
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 @pytest.mark.parametrize("block", [False, True])
@@ -38,6 +46,54 @@ def test_html_table_cells_are_not_escaped():
     assert '<div class="speech bottom">' in html
 
 
+@pytest.mark.parametrize(
+    ("text", "html"),
+    [
+        ("<class 'int'>, <T> & </b>", "&lt;class 'int'&gt;, &lt;T&gt; &amp; &lt;/b&gt;"),
+        ("`<T>` <T>", "<code>&lt;T&gt;</code> &lt;T&gt;"),
+        ("```\n<T>\n```\n\n<U>", "<code>&lt;T&gt;\n</code></pre>\n<p>&lt;U&gt;</p>"),
+        ("Code:\n\n    <T>\n\n    <U>\n\n<V>", "<code>&lt;T&gt;\n\n&lt;U&gt;\n</code>"),
+        ("!!! note\n\n    <T>", "<p>&lt;T&gt;</p>"),
+        ("a < b, **c**", "a &lt; b, <strong>c</strong>"),
+        ("<https://x.org/a>", '<a href="https://x.org/a">https://x.org/a</a>'),
+        ("[a](<b c>)", '<a href="b c">a</a>'),
+    ],
+)
+def test_speech_bubble_shows_tags_in_plain_text(text: str, html: str):
+    extensions = ["admonition", "fenced_code", "md_in_html"]
+    assert html in markdown.markdown(mk.MkSpeechBubble(text).to_markdown(), extensions=extensions)
+
+
+@pytest.mark.parametrize("text", ["<class 'int'>", "`<T>` & <https://x.org>", "a\n\n    <T>"])
+def test_html_table_shows_plain_text(text: str):
+    table = mk.MkHtmlTable({"A": [text]})
+    assert f"<td>\n{escape(text, quote=False)}\n</td>" in table.to_html()
+
+
+def test_html_table_keeps_code_blocks_of_text():
+    markdown = mk.MkHtmlTable({"A": ["<T>\n\n```\n<T>\n```"]}).to_markdown()
+    assert "&lt;T&gt;\n\n```\n<T>\n```" in markdown
+
+
+def test_tags_of_nodes_are_not_escaped(tmp_path: pathlib.Path):
+    path = tmp_path / "a.md"
+    path.write_text("<u>z</u>", "utf-8")
+    nodes = [
+        mk.MkInclude(str(path)),
+        mk.MkHtmlBlock("<b>x</b>"),
+        mk.MkText("{{ '<i>y</i>' }}", render_jinja=True),
+    ]
+    for node in (mk.MkSpeechBubble(nodes), mk.MkHtmlTable({"A": nodes})):
+        assert "<b>x</b>" in node.to_markdown()
+        assert "<i>y</i>" in node.to_markdown()
+        assert "<u>z</u>" in node.to_markdown()
+
+
+def test_commented_code_shows_tags():
+    node = mk.MkCommentedCode("# returns <T>\nx = 1 < 2")
+    assert "returns &lt;T&gt;" in node.to_html()
+
+
 def test_speech_bubble_content_is_not_escaped():
     assert "<code>a &lt; b</code>" in mk.MkSpeechBubble("`a < b`").to_html()
     bubble = mk.MkSpeechBubble("x", arrow=None)
@@ -68,3 +124,8 @@ def test_install_guide_for_the_project(name: str | None):
 
 def test_badge_without_value():
     assert mk.MkBadge("foo").get_data() == mk.MkBadge("foo", "").get_data()
+
+
+def test_badge_keeps_zero():
+    assert mk.MkBadge("foo", 0).get_data() == mk.MkBadge("foo", "0").get_data()
+    assert "foo-0-" in mk.MkBadge(("foo", 0)).to_markdown(flavor="github")
