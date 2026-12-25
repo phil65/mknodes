@@ -3,7 +3,6 @@ import re
 import textwrap
 import types
 
-from jinjarope import textfilters
 from typing import TYPE_CHECKING, Any, Self
 
 from upathtools import to_upath
@@ -201,15 +200,17 @@ class MkCode(mkcontainer.MkContainer):
             kwargs: Keyword arguments passed to MkCode ctor
         """
         code = inspecthelpers.get_source(obj)
+        body_offset = 0
         if extract_body:
             if not callable(obj):
                 msg = "Can only extract body from Functions, Methods and classes"
                 raise TypeError(msg)
-            code = textfilters.extract_body(code)
+            code, body_offset = inspecthelpers.extract_body(code)
         code = textwrap.dedent(code) if dedent else code
         code_title = title if title is not None else classhelpers.get_code_name(obj)
         hl_lines = None
         lines, start_line = inspecthelpers.get_source_lines(obj)
+        start_line += body_offset
         if isinstance(obj, types.ModuleType):
             start_line += 1
         if highlight_caller and (frame := inspect.currentframe()) and frame.f_back:
