@@ -103,3 +103,12 @@ def test_nav_without_target(ctx: contexts.ProjectContext):
     assert "Check it." in pages["CLI/check.md"]
     assert "Dump all." in pages["CLI/db-tools/dump_all.md"]
     assert not any("The demo tool." in md for path, md in pages.items() if "index" not in path)
+
+
+def test_links_of_command_table(ctx: contexts.ProjectContext):
+    root = mk.MkNav(context=ctx)
+    root += mk.MkCliNav("clidemo_a.cli:app", section_name="CLI")
+    index = DocBuilder().build(root).pages["CLI/index.md"]
+    assert "[`build-docs`](build_docs.md)" in index
+    assert "[`check`](check.md)" in index
+    assert "[`db-tools`](db-tools/)" in index
