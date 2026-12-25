@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING
 
 from mknodes import inputs, rendering
 from mknodes.build import fencecheck, pagetemplates
-from mknodes.build.output import BuildOutput, Script, SiteMetadata, nav_from_dict
+from mknodes.build.output import BuildOutput, NavItem, Script, SiteMetadata, nav_from_dict
+from mknodes.jinja import rendercache
 from mknodes.mdlib import mdconverter
 from mknodes.utils import coroutines, diagnostics, log, resources
 
@@ -55,6 +56,62 @@ def _render_page_jinja(page: mk.MkPage, md: str) -> str:
     if not env.keep_trailing_newline and md.endswith("\n"):
         md = md[:-1]
     return md.replace("\n", env.newline_sequence)
+
+
+def _is_included(page: mk.MkPage) -> bool:
+    return page.resolved_metadata.inclusion_level is not False
+
+
+def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
+    """Give pages with the path of another page a new one (`intro.md` -> `intro_1.md`).
+
+    Index pages keep their path (engines rely on the name).
+
+    Returns:
+        Whether pages were renamed.
+    """
+    import mknodes as mk
+
+    unique = {id(node): node for node in nodes if isinstance(node, mk.MkPage)}
+    pages = [page for page in unique.values() if _is_included(page)]
+    fixed = {id(page) for page in pages if page.is_index() or page._is_homepage}
+    taken: dict[str, mk.MkPage] = {}
+    for page in sorted(pages, key=lambda page: id(page) not in fixed):
+        taken.setdefault(page.resolved_file_path, page)
+    renamed = False
+    for page in pages:
+        path = page.resolved_file_path
+        if taken[path] is page or id(page) in fixed:
+            continue
+        stem = page.path.removesuffix(".md")
+        old_path = page._path
+        for i in range(1, len(pages) + 1):
+            page.path = f"{stem}_{i}"
+            if page.resolved_file_path not in taken:
+                break
+        else:  # a page class with a fixed path
+            page.path = old_path
+            continue
+        new_path = page.resolved_file_path
+        msg = "Pages %r and %r have the same path %s, renaming the second one to %s"
+        logger.warning(msg, taken[path].title, page.title, path, new_path)
+        taken[new_path] = page
+        renamed = True
+    return renamed
+
+
+def _without_targets(items: list[NavItem], targets: set[str]) -> list[NavItem]:
+    """Return the nav without the links to given pages (and sections left empty)."""
+    result = []
+    for item in items:
+        if item.target in targets:
+            continue
+        if item.children:
+            item.children = _without_targets(item.children, targets)
+            if not item.children:
+                continue
+        result.append(item)
+    return result
 
 
 def resolve_inputs(nodes: Iterable[mk.MkNode]) -> None:
@@ -165,6 +222,7 @@ class DocBuilder:
             flavor=self.renderer.name,
         )
         pages: list[mk.MkPage] = []
+        excluded: list[mk.MkPage] = []
         navs: list[mk.MkNav] = []
         files: dict[str, str | bytes] = {}
         # Walk the tree in the target flavour: template nodes render once while their
@@ -181,11 +239,17 @@ class DocBuilder:
                 return [*theme_nodes, *root.iter_nodes()]
 
         all_nodes = inputs.run_passes(walk)
+        if _rename_duplicates(node for _, node in all_nodes):
+            # Templates rendered by the walk can contain links to the renamed pages.
+            rendercache.invalidate_all()
+            all_nodes = inputs.run_passes(walk)
         for _, node in all_nodes:
             files |= node.files
             match node:
-                case mk.MkPage() as page if page.resolved_metadata.inclusion_level is not False:
+                case mk.MkPage() as page if _is_included(page):
                     pages.append(page)
+                case mk.MkPage() as page:
+                    excluded.append(page)
                 case mk.MkNav() as nav:
                     navs.append(nav)
         # Resolve phase: fetch the external inputs of all nodes concurrently.
@@ -203,7 +267,12 @@ class DocBuilder:
         nav_resources = inputs.run_passes(render_navs)
 
         req = resources.Resources()
-        for result in results:
+        owners: dict[str, mk.MkPage] = {}
+        for page, result in zip(pages, results):
+            if owners.setdefault(result.path, page) is not page:
+                other = owners[result.path]
+                msg = f"{page.title!r} replaces {other.title!r}, which has the same path"
+                diagnostics.report("page", msg, page=result.path)
             files[result.path] = result.markdown
             output.page_resources[result.path] = result.resources
             req.merge(result.resources)
@@ -228,6 +297,9 @@ class DocBuilder:
             templates += list(theme.templates)
         inputs.run_passes(lambda: self._add_templates(output, [t for t in templates if t]))
         output.nav = nav_from_dict(root.nav.to_nav_dict())
+        hidden = {pathlib.PurePath(page.resolved_file_path).as_posix() for page in excluded}
+        if hidden := hidden - output.pages.keys():
+            output.nav = _without_targets(output.nav, hidden)
         if theme:
             theme.adapt_extras(output.extra)
         logger.info("Built %s pages, %s assets", len(output.pages), len(output.assets))
@@ -289,6 +361,7 @@ class DocBuilder:
         # Data rendered into the page (docstrings, ...) gets protected from the Jinja pass.
         with rendering.jinja_pass(page.env if render_jinja else None):
             content = self.renderer.render(page)
+            content.resources.merge(self.renderer.attached_resources(page))
             md = content.markdown
             if self.global_resources:
                 req = content.resources

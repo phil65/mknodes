@@ -45,7 +45,7 @@ def update_page_template(page: mk.MkPage):
     if page.template:
         node_path = pathlib.Path(page.resolved_file_path)
     elif any(i.page_template for i in page.parent_navs):
-        nav = next(i for i in page.parent_navs if i.page_template)
+        nav = next(i for i in reversed(page.parent_navs) if i.page_template)
         node_path = pathlib.Path(nav.resolved_file_path)
     else:
         node_path = None
@@ -135,12 +135,12 @@ def move_resources_to_template(
 
 
 def _get_extends_from_parent(node: mk.MkPage | mk.MkNav) -> str | None:
-    """Check parent navs for a page template and return its path if one was found.
+    """Return the path of the page template of the closest parent nav having one.
 
     Args:
         node: Node to get the `extends` path for
     """
-    for nav in node.parent_navs:
+    for nav in reversed(node.parent_navs):
         if nav.page_template:
             p = pathlib.Path(nav.resolved_file_path)
             return p.with_suffix(".html").as_posix()
