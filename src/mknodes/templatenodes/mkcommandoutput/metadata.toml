@@ -15,7 +15,7 @@ jinja = """
 [output.html]
 template = """
 <div data-terminal>
-  <span data-ty="input">{{ node.call | join(" ") }}</span>
-  <span data-ty>{{ node.output }}</span>
+  <span data-ty="input">{{ node.call | join(" ") | e }}</span>
+  <span data-ty>{{ (node.output or "") | e }}</span>
 </div>
 """

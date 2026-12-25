@@ -63,6 +63,11 @@ MARKDOWN_DIRECTIVE_RE = re.compile(
 INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
 HTML_OPEN_RE = re.compile(r"<div\b", re.IGNORECASE)
 HTML_CLOSE_RE = re.compile(r"</div\s*>", re.IGNORECASE)
+RAW_HTML_TAG_RE = re.compile(
+    r"<(?P<close>/)?(?P<tag>div|pre|script|style)\b(?P<attrs>[^>]*)>",
+    re.IGNORECASE,
+)
+MD_ATTR_RE = re.compile(r"\bmarkdown\b", re.IGNORECASE)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -121,17 +126,49 @@ def _closes_fence(marker: str, fence: str, following: list[str]) -> bool:
     return line is None or bool(line.strip(" \t\r" + fence[0]))
 
 
-def iter_markdown_lines(markdown: str) -> Iterator[tuple[int, str]]:
+def _blank_raw_html(line: str, stack: list[tuple[str, bool]]) -> str:
+    """Blank out spans inside raw HTML blocks (`<div>` without `markdown`, `<pre>`, `<script>`, `<style>`).
+
+    Preserves exact line length so column offsets in `ReferenceLinker` remain valid.
+    """
+    parts: list[str] = []
+    pos = 0
+    for match in RAW_HTML_TAG_RE.finditer(line):
+        in_raw = any(is_raw for _, is_raw in stack)
+        seg = line[pos : match.start()]
+        parts.append(" " * len(seg) if in_raw else seg)
+        tag = match["tag"].lower()
+        if match["close"]:
+            for idx in range(len(stack) - 1, -1, -1):
+                if stack[idx][0] == tag:
+                    del stack[idx]
+                    break
+        elif not match["attrs"].rstrip().endswith("/"):
+            is_raw = tag != "div" or not bool(MD_ATTR_RE.search(match["attrs"]))
+            stack.append((tag, is_raw))
+        tag_len = match.end() - match.start()
+        parts.append(" " * tag_len if in_raw or any(r for _, r in stack) else match.group())
+        pos = match.end()
+    tail = line[pos:]
+    parts.append(" " * len(tail) if any(is_raw for _, is_raw in stack) else tail)
+    return "".join(parts)
+
+
+def iter_markdown_lines(markdown: str, *, skip_raw_html: bool = False) -> Iterator[tuple[int, str]]:
     """Yield (line number, line) of the lines outside fenced code blocks.
 
     A fence gets closed by the same or a longer fence string (see `_closes_fence`).
     Inline code spans are blanked out (same length, so columns stay valid).
+    When `skip_raw_html` is True, content inside raw HTML blocks (`<div>` without a
+    `markdown` attribute, `<pre>`, `<script>`, `<style>`) is blanked out as well.
 
     Args:
         markdown: Markdown text
+        skip_raw_html: Blank out content inside non-Markdown raw HTML blocks
     """
     fence: str | None = None
     directives: list[str] = []  # open MyST directive fences with Markdown content
+    html_stack: list[tuple[str, bool]] = []
     # Numbered like the editors split pages (`split("\n")`): `splitlines()` also splits at
     # form feeds, U+2028 & co., which shifts the line numbers.
     raw_lines = markdown.split("\n")
@@ -153,19 +190,22 @@ def iter_markdown_lines(markdown: str) -> Iterator[tuple[int, str]]:
                 continue
         if fence is not None:
             continue
-        yield i, INLINE_CODE_RE.sub(lambda m: " " * len(m[0]), line)
+        blanked = INLINE_CODE_RE.sub(lambda m: " " * len(m[0]), line)
+        if skip_raw_html:
+            blanked = _blank_raw_html(blanked, html_stack)
+        yield i, blanked
 
 
 def find_references(markdown: str) -> Iterator[tuple[int, str, str]]:
     """Yield (line number, title, identifier) of the `[title][identifier]` refs.
 
-    References inside code and references to link definitions of the page
-    (`[label]: url`) are skipped.
+    References inside code, raw HTML blocks (without `markdown` attribute) and
+    references to link definitions of the page (`[label]: url`) are skipped.
 
     Args:
         markdown: Markdown text
     """
-    lines = list(iter_markdown_lines(markdown))
+    lines = list(iter_markdown_lines(markdown, skip_raw_html=True))
     labels = {m[1].lower() for _, line in lines if (m := LABEL_DEF_RE.match(line))}
     for lineno, line in lines:
         for match in REF_RE.finditer(line):
@@ -721,7 +761,7 @@ class ReferenceLinker:
         if not refs:
             return markdown
         lines = markdown.split("\n")
-        code_free = dict(iter_markdown_lines(markdown))
+        code_free = dict(iter_markdown_lines(markdown, skip_raw_html=True))
         labels = {m[1].lower() for line in code_free.values() if (m := LABEL_DEF_RE.match(line))}
         for lineno in refs:
             line, blanked = lines[lineno - 1], code_free[lineno]

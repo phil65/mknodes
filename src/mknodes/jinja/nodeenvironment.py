@@ -401,7 +401,7 @@ def _check_output(
     """`check_output` filter: the command runs in the resolve phase (inputs kind `command`)."""
     if not call:
         return None
-    command = call if isinstance(call, str) else " ".join(call)
+    command: str | list[str] = call if isinstance(call, str) else list(call)
     return inputs.get_input("command", call=command, cwd=os.fspath(cwd) if cwd else None)
 
 
