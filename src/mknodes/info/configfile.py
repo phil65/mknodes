@@ -1,8 +1,9 @@
 from typing import TYPE_CHECKING, Any
 
+import upath
 import yamling
 
-from mknodes.utils import superdict
+from mknodes.utils import superdict, yamlhelpers
 
 
 if TYPE_CHECKING:
@@ -12,13 +13,25 @@ if TYPE_CHECKING:
 class ConfigFile(superdict.SuperDict[Any]):
     filetype: yamling.SupportedFormats | None = None
 
-    def __init__(self, path: JoinablePathLike | None = None) -> None:
+    def __init__(
+        self,
+        path: JoinablePathLike | None = None,
+        *,
+        yaml_mode: yamlhelpers.YamlModeStr | None = None,
+    ) -> None:
         """Constructor.
 
         Args:
             path: Path to the config file (supports fsspec protocol URLs)
+            yaml_mode: How a YAML file gets loaded. "full" is for own files: with environment
+                       variables (`!ENV`), `!include` and `INHERIT` from anywhere, Python objects
+                       (`!!python/...`) are None. "safe" is for those of others: `!ENV` gives its
+                       default, `!include` None, and `INHERIT` only takes files of the folder.
+                       "unsafe" also builds Python objects, which can run any code.
+                       By default, local files are own ones, all others not.
         """
         super().__init__()
+        self.yaml_mode = yaml_mode
         self.path = str(path or "")
         if self.path:
             self.load_file(self.path)
@@ -50,7 +63,23 @@ class ConfigFile(superdict.SuperDict[Any]):
             path: Path to the config file (also supports fsspec protocol URLs)
             storage_options: Options for fsspec backend
         """
-        self._data = yamling.load_file(path, storage_options=storage_options or {})
+        if str(path).lower().endswith((".yml", ".yaml")):
+            self._load_yaml(path, storage_options)
+        else:
+            self._data = yamling.load_file(path, storage_options=storage_options or {})
+
+    def _load_yaml(self, path: JoinablePathLike, storage_options: dict[str, Any]) -> None:
+        file = upath.UPath(path, **storage_options)
+        mode = self.yaml_mode or ("full" if yamlhelpers.is_local(file) else "safe")
+        if mode == "safe":
+            self._data = yamlhelpers.load_foreign_config(file)
+            return
+        self._data = yamling.load_yaml_file(
+            path,
+            mode=yamlhelpers.ConfigLoader if mode == "full" else mode,
+            storage_options=storage_options,
+            resolve_inherit=True,
+        )
 
 
 class TomlFile(ConfigFile):
@@ -64,10 +93,7 @@ class TomlFile(ConfigFile):
             path: Path to the config file (also supports fsspec protocol URLs)
             storage_options: Options for fsspec backend
         """
-        from upath import UPath
-
-        upath = UPath(path, **storage_options) if storage_options else UPath(path)
-        self._raw_text = upath.read_text(encoding="utf-8")
+        self._raw_text = upath.UPath(path, **storage_options).read_text(encoding="utf-8")
         self._data = yamling.load(self._raw_text, mode="toml")
 
     @property
@@ -86,11 +112,7 @@ class YamlFile(ConfigFile):
             path: Path to the config file (also supports fsspec protocol URLs)
             storage_options: Options for fsspec backend
         """
-        self._data = yamling.load_yaml_file(
-            path,
-            storage_options=storage_options or {},
-            resolve_inherit=True,
-        )
+        self._load_yaml(path, storage_options)
 
 
 if __name__ == "__main__":
