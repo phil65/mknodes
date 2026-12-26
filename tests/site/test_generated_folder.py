@@ -1,6 +1,6 @@
 """Files of the user in folders mknodes writes into."""
 
-from typing import TYPE_CHECKING
+import pathlib
 
 import pytest
 from typer.testing import CliRunner
@@ -10,10 +10,6 @@ from mknodes.build import BuildOutput, DocBuilder
 from mknodes.cli import cli
 from mknodes.site import GeneratorSettings
 from mknodes.site.writers import GeneratedFolder, HandWrittenFilesError, get_writer
-
-
-if TYPE_CHECKING:
-    import pathlib
 
 
 OWNED = [
@@ -98,3 +94,51 @@ def test_a_path_can_be_written_twice(tmp_path: pathlib.Path):
     assert folder.write("page.md", "1")
     assert folder.write("page.md", "2")
     assert (tmp_path / "page.md").read_text() == "2"
+
+
+@pytest.mark.parametrize(
+    ("engine", "folder", "pages"),
+    [("zensical", "docs", "docs"), ("mdbook", "book", "book/src"), ("sphinx", "sphinx", "sphinx")],
+)
+def test_pages_of_an_interrupted_run(
+    project: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    engine: str,
+    folder: str,
+    pages: str,
+    caplog: pytest.LogCaptureFixture,
+):
+    """Pages written before the run ended are not taken for files of the user."""
+    write = pathlib.Path.write_bytes
+
+    def write_until_page(path: pathlib.Path, data: bytes) -> int:
+        result = write(path, data)
+        if path.name == "page.md":
+            raise KeyboardInterrupt
+        return result
+
+    with monkeypatch.context() as m:
+        m.setattr(pathlib.Path, "write_bytes", write_until_page)
+        with pytest.raises(KeyboardInterrupt):
+            _write(project, engine, folder, "first")
+    assert "first" in (project / pages / "page.md").read_text()
+    _write(project, engine, folder, "second")
+    assert "second" in (project / pages / "page.md").read_text()
+    assert "Not overwriting" not in caplog.text
+    # The manifest is the one of a complete run.
+    manifest = (project / folder / ".gitignore").read_text().splitlines()
+    assert sorted(set(manifest[2:])) == manifest[2:]
+    assert (project / "docs" / "handwritten.md").read_text() == "# Hand-written\n"
+
+
+def test_incomplete_line_in_the_manifest(tmp_path: pathlib.Path):
+    folder = GeneratedFolder(tmp_path)
+    folder.write("a.md", "1")
+    manifest = tmp_path / ".gitignore"
+    manifest.write_text(manifest.read_text() + "/incompl")
+    folder = GeneratedFolder(tmp_path)
+    folder.write("b.md", "1")
+    assert {"a.md", "b.md"} <= GeneratedFolder(tmp_path).previous
+    folder.finish()
+    assert GeneratedFolder(tmp_path).previous == {"b.md"}
+    assert not (tmp_path / "a.md").exists()  # not generated anymore

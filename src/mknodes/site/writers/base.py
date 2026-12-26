@@ -53,6 +53,7 @@ class GeneratedFolder:
         self.owned = owned
         self.manifest_path = self._get_manifest_path()
         self.previous = self._read_manifest()
+        self._recorded = set(self.previous)
         self.written: set[str] = set()
         self.skipped: list[str] = []
         self.changed: list[str] = []
@@ -115,10 +116,34 @@ class GeneratedFolder:
         data = content.encode() if isinstance(content, str) else content
         if not target.is_file() or target.read_bytes() != data:
             target.parent.mkdir(parents=True, exist_ok=True)
+            self._record(rel_path)
             target.write_bytes(data)
             self.changed.append(rel_path)
         self.written.add(rel_path)
         return True
+
+    def _record(self, rel_path: str) -> None:
+        """Add a new file to the manifest before it gets written.
+
+        `finish` writes the final manifest. If the run ends before that, the next one
+        still knows the files.
+        """
+        if rel_path in self._recorded:
+            return
+        if not self.manifest_path.exists():
+            self._write_manifest([])
+        with self.manifest_path.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(f"\n/{rel_path}\n")  # (the last line may be incomplete)
+        self._recorded.add(rel_path)
+
+    def _write_manifest(self, paths: Iterable[str]) -> None:
+        lines = [MANIFEST_MARKER, f"/{self.manifest_path.name}", *(f"/{p}" for p in paths)]
+        text = "\n".join(lines) + "\n"
+        path = self.manifest_path
+        if not path.is_file() or path.read_text(encoding="utf-8") != text:
+            new = path.with_name(f"{path.name}.tmp")  # (never an incomplete manifest)
+            new.write_text(text, encoding="utf-8")
+            new.replace(path)
 
     def finish(self) -> list[str]:
         """Delete stale generated files and write the manifest. Returns removed paths."""
@@ -131,14 +156,7 @@ class GeneratedFolder:
                 _remove_empty_parents(target.parent, self.path)
         if self.written or self.manifest_path.exists():
             self.path.mkdir(parents=True, exist_ok=True)
-            lines = [MANIFEST_MARKER, f"/{self.manifest_path.name}"]
-            lines += [f"/{p}" for p in sorted(self.written)]
-            text = "\n".join(lines) + "\n"
-            if (
-                not self.manifest_path.is_file()
-                or self.manifest_path.read_text(encoding="utf-8") != text
-            ):
-                self.manifest_path.write_text(text, encoding="utf-8")
+            self._write_manifest(sorted(self.written))
         return removed
 
 
