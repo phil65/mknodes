@@ -11,6 +11,7 @@ import pytest
 
 import mknodes as mk
 from mknodes.build import BuildOutput, NavItem
+from mknodes.build.output import nav_to_markdown
 from mknodes.rendering import materialtext
 from mknodes.rendering.mdbook import MdbookRenderer
 from mknodes.rendering.myst import add_targets
@@ -180,6 +181,14 @@ def test_nav_to_summary():
     assert nav_to_summary(nav, "T [x]") == (
         "# T [x]\n\n[Home](index.md)\n\n- [Guide](Guide/index.md)\n    - [A](A%20b/a.md)\n"
     )
+
+
+def test_nav_links_quote_markdown_path_characters():
+    nav = [NavItem("Target", "C# (x)/target.md")]
+
+    assert nav_to_markdown(nav) == "- [Target](C%23%20%28x%29/target.md)"
+    assert nav_to_summary(nav) == "# Summary\n\n- [Target](C%23%20%28x%29/target.md)\n"
+    assert nav_to_sidebar(nav) == "- [Target](/C%23%20%28x%29/target.md)\n"
 
 
 @pytest.mark.parametrize("flavor", ["github", "mdbook"])

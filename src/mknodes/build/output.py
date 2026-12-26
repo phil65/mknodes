@@ -6,6 +6,7 @@ import posixpath
 from typing import TYPE_CHECKING, Any
 
 from mknodes.utils import buildtime
+from mknodes.utils.linkreplacer import quote_path
 from mknodes.utils.resources import Resources
 
 
@@ -156,5 +157,5 @@ def nav_to_markdown(items: list[NavItem], level: int = 0) -> str:
 
 
 def _link(target: str) -> str:
-    """Return a link target usable in Markdown (spaces encoded, posix separators)."""
-    return posixpath.normpath(target).replace(" ", "%20") if "://" not in target else target
+    """Return a link target usable in Markdown (encoded, posix separators)."""
+    return quote_path(posixpath.normpath(target)) if "://" not in target else target
