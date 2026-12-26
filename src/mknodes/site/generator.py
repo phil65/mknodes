@@ -10,7 +10,7 @@ import urllib.parse
 import mknodes as mk
 from mknodes import inputs, rendering
 from mknodes.build import DocBuilder, refcheck
-from mknodes.build.builder import page_url
+from mknodes.build.builder import is_index_path, page_url
 from mknodes.info import contexts
 from mknodes.jinja import rendercache
 from mknodes.site import yamlconfig
@@ -40,7 +40,7 @@ def resolve_url_collisions(output: BuildOutput) -> None:
     """
     owners: dict[str, str] = {}
     renames: dict[str, str] = {}
-    pages = sorted(output.pages, key=lambda p: not p.endswith(("index.md", "README.md")))
+    pages = sorted(output.pages, key=lambda p: not is_index_path(p))
     for path in pages:
         url = page_url(path)
         if url not in owners:

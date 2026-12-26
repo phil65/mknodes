@@ -124,11 +124,16 @@ def _set_file_name(page: mk.MkPage, stem: str) -> None:
     page._file_name = f"{stem}.md"  # as it is, whatever file names titles get
 
 
+def is_index_path(path: str) -> bool:
+    """Return whether a page path is the one of an index page (not `my_index.md`)."""
+    return pathlib.PurePosixPath(path).name in {"index.md", "README.md"}
+
+
 def page_url(path: str) -> str:
     """Return the directory-style URL of a page path (`a/b.md`, `a/b/index.md` -> `a/b/`)."""
     p = pathlib.PurePosixPath(path)
     stem = p.with_suffix("")
-    if p.name in {"index.md", "README.md"}:
+    if is_index_path(path):
         return f"{stem.parent.as_posix()}/".removeprefix("./")
     return f"{stem.as_posix()}/"
 
@@ -144,9 +149,7 @@ def _rename_url_collisions(nodes: Iterable[mk.MkNode]) -> bool:
     unique = {id(node): node for node in nodes if isinstance(node, mk.MkPage)}
     pages = [page for page in unique.values() if _is_included(page)]
     paths = {page.resolved_file_path: page for page in pages}
-    index_pages = {
-        page_url(path): path for path in paths if path.endswith(("index.md", "README.md"))
-    }
+    index_pages = {page_url(path): path for path in paths if is_index_path(path)}
     urls = {page_url(path) for path in paths}
     renamed = False
     for path, page in paths.items():
