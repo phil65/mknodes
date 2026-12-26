@@ -112,6 +112,7 @@ def test_mdbook_writer(project: pathlib.Path):
     summary = (book / "src" / "SUMMARY.md").read_text()
     assert summary == (
         "# Fixture\n\n[Intro](index.md)\n\n"
+        "- [Handwritten](handwritten.md)\n"  # (from the nav of mkdocs.yml)
         "- [Section]()\n"
         "    - [Details](Section/details.md)\n"
         "    - [Other](Section/other.md)\n"
@@ -252,6 +253,7 @@ def test_docsify_writer(project: pathlib.Path):
     assert '"homepage": "index.md"' in index
     assert '"themeColor": "#f00"' in index
     assert (site / "_sidebar.md").read_text() == (
+        "- [Handwritten](/handwritten.md)\n"
         "- [Intro](/index.md)\n"
         "- Section\n"
         "  - [Details](/Section/details.md)\n"

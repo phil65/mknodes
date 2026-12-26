@@ -1,15 +1,23 @@
 """Writer base class and the generated-file manifest."""
 
+import contextlib
 import fnmatch
 import os
 import pathlib
-from typing import TYPE_CHECKING
+import posixpath
+import re
+from typing import TYPE_CHECKING, Any
 
+import yaml
+
+from mknodes.build.output import NavItem, is_external
+from mknodes.pages.metadata import Metadata
+from mknodes.site import yamlconfig
 from mknodes.utils import log
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Container, Iterable
 
     from mknodes.build import BuildOutput
     from mknodes.rendering import Renderer
@@ -201,6 +209,46 @@ def docs_files(
     return result
 
 
+def _parse_nav(entries: Any, files: dict[str, pathlib.Path | None]) -> list[NavItem]:
+    """Convert a `nav` of a MkDocs / Zensical config (`files`: the existing files)."""
+    result: list[NavItem] = []
+    for entry in entries if isinstance(entries, list) else []:
+        pairs = entry.items() if isinstance(entry, dict) else [(None, entry)]
+        for title, value in pairs:
+            if isinstance(value, list):
+                if children := _parse_nav(value, files):
+                    result.append(NavItem(str(title), children=children))
+                continue
+            target = str(value)
+            if not is_external(target):
+                target = posixpath.normpath(target.replace("\\", "/"))
+                if target not in files:
+                    logger.warning("Nav entry %s: the file doesn't exist, skipping it", value)
+                    continue
+            if title is None:
+                title = _get_title(target, files.get(target))
+            result.append(NavItem(str(title), target))
+    return result
+
+
+def _get_title(target: str, path: pathlib.Path | None) -> str:
+    """Return the title of a page (like MkDocs: front matter, first heading, file name)."""
+    if path is not None and path.suffix == ".md":
+        text = path.read_text(encoding="utf-8")
+        with contextlib.suppress(yaml.YAMLError):
+            metadata, text = Metadata.parse(text)
+            if metadata.title:
+                return str(metadata.title)
+        if match := re.match(r"\s*#[ \t]+(.+?)[ \t#]*$", text, re.MULTILINE):
+            return match[1]
+    if is_external(target):
+        return target
+    name = pathlib.PurePosixPath(target)
+    if name.name in {"index.md", "README.md"}:
+        name = name.parent
+    return name.stem.replace("-", " ").replace("_", " ").strip().capitalize() or "Home"
+
+
 class EngineNotFoundError(RuntimeError):
     """The site engine needed to build / serve is not installed."""
 
@@ -249,6 +297,28 @@ class Writer:
         renderer.resolves_html_links = self.resolves_html_links
         return renderer
 
+    def _get_nav(self, output: BuildOutput, docs: dict[str, pathlib.Path]) -> list[NavItem]:
+        """Return the menu: the `nav` of the site config, then the generated one.
+
+        For engines which don't read the site config. Entries whose file doesn't exist
+        are left out with a warning.
+
+        Args:
+            output: The build output
+            docs: The hand-written docs (path relative to the docs folder -> file)
+        """
+        entries = yamlconfig.resolve(self.settings.site_config.get("nav"))
+        files = {**dict.fromkeys(output.files), **docs}
+        return [*_parse_nav(entries, files), *output.nav]
+
+    def _warn_unused(self, docs: dict[str, pathlib.Path], *names: str) -> None:
+        """Warn about hand-written docs which can't be used: the writer generates them."""
+        for name in names:
+            if name in docs:
+                logger.warning(
+                    "Not using the hand-written %s, this file gets generated", docs[name]
+                )
+
     def _mirror_docs(
         self,
         docs_dir: pathlib.Path,
@@ -256,6 +326,7 @@ class Writer:
         output: BuildOutput,
         prefix: str = "",
         exclude: tuple[str, ...] = (),
+        skip: Container[str] = (),
     ) -> None:
         """Copy hand-written docs into the generated folder (hand-written files win).
 
@@ -268,8 +339,11 @@ class Writer:
             output: The build output (to warn about shadowed generated files)
             prefix: Path inside the generated folder to copy the docs to
             exclude: Filename patterns (`*.jinja`) not to copy
+            skip: Paths not to copy (the writer writes these files itself)
         """
         for rel, src in docs_files(docs_dir, folder, exclude).items():
+            if rel in skip:
+                continue
             if rel in output.files:
                 logger.warning("Hand-written %s shadows a generated file", rel)
             folder.write(f"{prefix}{rel}", src.read_bytes())

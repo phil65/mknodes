@@ -15,6 +15,7 @@ import json
 import sys
 from typing import TYPE_CHECKING, Any
 
+from mknodes.build.output import is_external
 from mknodes.site.writers.base import GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
@@ -41,7 +42,7 @@ PRISM_LANGUAGES = ("python", "bash", "toml", "yaml", "json", "diff", "markdown",
 
 
 def _link(target: str) -> str:
-    if "://" in target:
+    if is_external(target):
         return target
     return "/" + target.replace(" ", "%20")  # absolute: the sidebar is used on every page
 
@@ -93,11 +94,13 @@ class DocsifyWriter(Writer):
         docs_dir = self.settings.resolved_docs_dir
         docs = docs_files(docs_dir, folder, EXCLUDED_DOCS)
         folder.check([*output.files, *docs, SIDEBAR_FILE, ".nojekyll", INDEX_FILE])
-        self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS)
+        generated = (SIDEBAR_FILE, INDEX_FILE)
+        self._warn_unused(docs, *generated)
+        self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS, skip=generated)
         for path, content in output.files.items():
             if path not in folder.written:
                 folder.write(path, content)
-        folder.write(SIDEBAR_FILE, nav_to_sidebar(output.nav))
+        folder.write(SIDEBAR_FILE, nav_to_sidebar(self._get_nav(output, docs)))
         folder.write(".nojekyll", "")  # GitHub Pages (branch deploys) skips `_` files otherwise
         folder.write(INDEX_FILE, self.render_index(output))
         removed = folder.finish()

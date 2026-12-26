@@ -18,8 +18,9 @@ import shutil
 import sys
 from typing import TYPE_CHECKING, Any
 
+from mknodes.build.output import is_external
 from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer, docs_files
-from mknodes.site.writers.zensical import EXCLUDED_DOCS
+from mknodes.site.writers.zensical import EXCLUDED_DOCS, FRONT_MATTER_RE
 from mknodes.utils import log
 
 
@@ -62,12 +63,13 @@ INSTALL_HINT = (
     "(`pip install mknodes[sphinx]`), or use `mknodes generate --engine sphinx`."
 )
 INDEX_NAMES = ("index.md", "README.md")
-HEADING_RE = re.compile(r"^#{1,6} ", re.MULTILINE)
+HEADING_RE = re.compile(r"^#{1,6} |^.+\n(?:=+|-+)[ \t]*$", re.MULTILINE)
+SOURCE_SUFFIXES = (".md", ".rst")
 
 
 def _docname(target: str) -> str:
     """Absolute docname of a page (`/Section/page`) for toctree entries."""
-    return "/" + re.sub(r"\.md$", "", target)
+    return "/" + re.sub(r"\.(md|rst)$", "", target)
 
 
 def _is_index(target: str | None) -> bool:
@@ -76,6 +78,11 @@ def _is_index(target: str | None) -> bool:
 
 def _escape_title(title: str) -> str:
     return title.replace("<", r"\<")
+
+
+def _split_front_matter(text: str) -> tuple[str, str]:
+    match = FRONT_MATTER_RE.match(text)
+    return (match[0], text[match.end() :]) if match else ("", text)
 
 
 def toctree(entries: list[str], caption: str | None = None, *, hidden: bool = False) -> str:
@@ -137,13 +144,17 @@ class TocTreeWriter:
         if item.is_section:
             return self._section(item, parent)
         assert item.target
-        if "://" in item.target:
+        if item.target.startswith("mailto:"):  # Sphinx can't have these in a toctree
+            self.skipped.append(item.target)
+            return None
+        if is_external(item.target):
             return f"{title} <{item.target}>"
         if item.target in self.seen or item.target not in self.pages:
             self.skipped.append(item.target)
             return None
         self.seen.add(item.target)
-        if not HEADING_RE.search(self.pages[item.target]):
+        is_markdown = item.target.endswith(".md")
+        if is_markdown and not HEADING_RE.search(_split_front_matter(self.pages[item.target])[1]):
             self.untitled[item.target] = item.title
         return f"{title} <{_docname(item.target)}>"
 
@@ -177,7 +188,10 @@ class TocTreeWriter:
 
     def apply(self) -> dict[str, str]:
         """Return the changed / generated pages (path -> Markdown)."""
-        result = {path: f"# {title}\n\n{self.pages[path]}" for path, title in self.untitled.items()}
+        result: dict[str, str] = {}
+        for path, title in self.untitled.items():
+            header, text = _split_front_matter(self.pages[path])
+            result[path] = f"{header}# {title}\n\n{text}"
         for path, trees in self.toctrees.items():
             text = result.get(path) or self.generated.get(path) or self.pages.get(path, "")
             result[path] = text.rstrip("\n") + "\n\n" + "\n".join(trees)
@@ -229,17 +243,26 @@ class SphinxWriter(Writer):
             raise ValueError(msg)
         folder = GeneratedFolder(source_dir, owned=True)
         docs_dir = self.settings.resolved_docs_dir
-        tocs = TocTreeWriter(output.pages)
-        tocs.render(output.nav, self._title(output))
+        docs = docs_files(docs_dir, folder, EXCLUDED_DOCS)
+        sources = {
+            path: file.read_text(encoding="utf-8", errors="replace")
+            for path, file in docs.items()
+            if file.suffix in SOURCE_SUFFIXES
+        }
+        tocs = TocTreeWriter({**output.pages, **sources})
+        tocs.render(self._get_nav(output, docs), self._title(output))
         if tocs.skipped:
-            logger.info("Not in a toctree (external or duplicate): %s", tocs.skipped)
-        files = {**output.files, **tocs.apply()}
+            logger.info("Not in a toctree (no page, or a duplicate): %s", tocs.skipped)
+        # (hand-written pages in the nav get toctrees, too)
+        changed = tocs.apply()
+        files = {**output.files, **changed}
         static = {
             f"{STATIC_DIR}/{path}": output.assets[path] for path in self._static_files(output)
         }
-        docs = docs_files(docs_dir, folder, EXCLUDED_DOCS)
         folder.check([*files, *static, *docs, CONFIG_FILE])
-        self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS)
+        self._warn_unused(docs, CONFIG_FILE)
+        skip = {*changed, CONFIG_FILE}
+        self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS, skip=skip)
         for path, content in files.items():
             if path not in folder.written:
                 folder.write(path, content)

@@ -134,7 +134,7 @@ def nav_from_dict(dct: dict[str, Any]) -> list[NavItem]:
             items.append(NavItem(title=str(title), children=nav_from_dict(value)))
         else:
             target = str(value)
-            if "://" not in target:
+            if not is_external(target):
                 target = pathlib.PurePath(target).as_posix()
             items.append(NavItem(title=str(title), target=target))
     return items
@@ -155,6 +155,11 @@ def nav_to_markdown(items: list[NavItem], level: int = 0) -> str:
     return "\n".join(lines)
 
 
+def is_external(target: str) -> bool:
+    """Return whether the target of a nav entry is a URL (not a file of the docs)."""
+    return "://" in target or target.startswith("mailto:")
+
+
 def _link(target: str) -> str:
     """Return a link target usable in Markdown (spaces encoded, posix separators)."""
-    return posixpath.normpath(target).replace(" ", "%20") if "://" not in target else target
+    return target if is_external(target) else posixpath.normpath(target).replace(" ", "%20")
