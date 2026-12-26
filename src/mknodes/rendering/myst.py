@@ -278,10 +278,7 @@ def render_admonition(node: mk.MkAdmonition, r: base.Renderer) -> str:
 
 @MystRenderer.rule(mk.MkCompactAdmonition)
 def render_compact_admonition(node: mk.MkCompactAdmonition, r: base.Renderer) -> str:
-    text = node.get_text()
-    if isinstance(text, mk.MkNode):
-        text = (r.render_child(text)).markdown
-    return admonition(node.typ or "note", text)
+    return admonition(node.typ or "note", r.render_children(node.get_items()))
 
 
 @MystRenderer.rule(mk.MkTab)

@@ -11,6 +11,7 @@ import mknodes as mk
 from mknodes.basenodes.mkfootnotes import MkFootNote
 from mknodes.build import DocBuilder
 from mknodes.info import contexts
+from mknodes.rendering.mdbook import MdbookRenderer
 
 
 if TYPE_CHECKING:
@@ -180,6 +181,16 @@ def test_compact_admonition_content_is_markdown():
     assert len(css) == 2  # noqa: PLR2004
     assert node.get_text() is node.get_items()[0]
     assert "> hi *you*" in node.to_markdown(flavor="github")
+
+
+@pytest.mark.parametrize("flavor", ["material", "github", "mdbook", "myst", "admonish"])
+def test_compact_admonition_with_several_items(flavor: str):
+    renderer = MdbookRenderer(admonish=True) if flavor == "admonish" else flavor
+    node = mk.MkCompactAdmonition("first")
+    node += "second"
+    text = node.to_markdown(flavor=renderer)
+    assert "first" in text
+    assert "second" in text
 
 
 @pytest.mark.parametrize("flavor", ["material", "github"])

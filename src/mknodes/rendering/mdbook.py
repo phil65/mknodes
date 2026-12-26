@@ -135,7 +135,4 @@ def render_admonition(node: mk.MkAdmonition, r: base.Renderer) -> str:
 def render_compact_admonition(node: mk.MkCompactAdmonition, r: base.Renderer) -> str:
     if not _uses_admonish(r):
         return github.render_compact_admonition(node, r)
-    text = node.get_text()
-    if isinstance(text, mk.MkNode):
-        text = (r.render_child(text)).markdown
-    return admonish(node.typ or "note", text)
+    return admonish(node.typ or "note", r.render_children(node.get_items()))

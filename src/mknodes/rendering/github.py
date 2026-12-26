@@ -256,10 +256,7 @@ def _inside_alert(node: mknode.MkNode) -> bool:
 
 @GithubRenderer.rule(mk.MkCompactAdmonition)
 def render_compact_admonition(node: mk.MkCompactAdmonition, r: base.Renderer) -> str:
-    text = node.get_text()
-    if isinstance(text, mk.MkNode):
-        text = (r.render_child(text)).markdown
-    return alert(node.typ or "note", text)
+    return alert(node.typ or "note", r.render_children(node.get_items()))
 
 
 @GithubRenderer.rule(mk.MkBlock)
