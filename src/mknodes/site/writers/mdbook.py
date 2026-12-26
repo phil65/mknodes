@@ -19,7 +19,7 @@ import urllib.parse
 
 import tomli_w
 
-from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer
+from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
 
@@ -164,6 +164,8 @@ class MdbookWriter(Writer):
         folder = GeneratedFolder(book_dir, owned=True)
         prefix = f"{SRC_DIR}/"
         docs_dir = self.settings.resolved_docs_dir
+        paths = {*output.files, *docs_files(docs_dir, folder, EXCLUDED_DOCS), SUMMARY_FILE}
+        folder.check([CONFIG_FILE, *(f"{prefix}{path}" for path in paths)])
         self._mirror_docs(docs_dir, folder, output, prefix=prefix, exclude=EXCLUDED_DOCS)
         for path, content in output.files.items():
             if f"{prefix}{path}" not in folder.written:

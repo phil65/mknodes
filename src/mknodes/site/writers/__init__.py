@@ -1,6 +1,11 @@
 """Writers turning a `BuildOutput` into the input of a static site engine."""
 
-from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer
+from mknodes.site.writers.base import (
+    EngineNotFoundError,
+    GeneratedFolder,
+    HandWrittenFilesError,
+    Writer,
+)
 from mknodes.site.writers.docsify import DocsifyWriter
 from mknodes.site.writers.markdown import MarkdownWriter
 from mknodes.site.writers.mdbook import MdbookWriter
@@ -33,6 +38,7 @@ __all__ = [
     "DocsifyWriter",
     "EngineNotFoundError",
     "GeneratedFolder",
+    "HandWrittenFilesError",
     "MarkdownWriter",
     "MdbookWriter",
     "MkDocsWriter",

@@ -18,7 +18,7 @@ import shutil
 import sys
 from typing import TYPE_CHECKING, Any
 
-from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer
+from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS
 from mknodes.utils import log
 
@@ -228,17 +228,23 @@ class SphinxWriter(Writer):
             msg = f"The Sphinx folder {source_dir} must not be the project or docs folder."
             raise ValueError(msg)
         folder = GeneratedFolder(source_dir, owned=True)
-        self._mirror_docs(self.settings.resolved_docs_dir, folder, output, exclude=EXCLUDED_DOCS)
+        docs_dir = self.settings.resolved_docs_dir
         tocs = TocTreeWriter(output.pages)
         tocs.render(output.nav, self._title(output))
         if tocs.skipped:
             logger.info("Not in a toctree (external or duplicate): %s", tocs.skipped)
         files = {**output.files, **tocs.apply()}
+        static = {
+            f"{STATIC_DIR}/{path}": output.assets[path] for path in self._static_files(output)
+        }
+        docs = docs_files(docs_dir, folder, EXCLUDED_DOCS)
+        folder.check([*files, *static, *docs, CONFIG_FILE])
+        self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS)
         for path, content in files.items():
             if path not in folder.written:
                 folder.write(path, content)
-        for path in self._static_files(output):
-            folder.write(f"{STATIC_DIR}/{path}", output.assets[path])
+        for path, content in static.items():
+            folder.write(path, content)
         folder.write(CONFIG_FILE, self.render_config(output))
         removed = folder.finish()
         if output.templates:

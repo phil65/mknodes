@@ -15,7 +15,7 @@ import json
 import sys
 from typing import TYPE_CHECKING, Any
 
-from mknodes.site.writers.base import GeneratedFolder, Writer
+from mknodes.site.writers.base import GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
 
@@ -90,7 +90,10 @@ class DocsifyWriter(Writer):
             msg = f"The Docsify folder {site_dir} must not be the project or docs folder."
             raise ValueError(msg)
         folder = GeneratedFolder(site_dir, owned=True)
-        self._mirror_docs(self.settings.resolved_docs_dir, folder, output, exclude=EXCLUDED_DOCS)
+        docs_dir = self.settings.resolved_docs_dir
+        docs = docs_files(docs_dir, folder, EXCLUDED_DOCS)
+        folder.check([*output.files, *docs, SIDEBAR_FILE, ".nojekyll", INDEX_FILE])
+        self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS)
         for path, content in output.files.items():
             if path not in folder.written:
                 folder.write(path, content)

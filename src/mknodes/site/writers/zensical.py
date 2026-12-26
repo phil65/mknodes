@@ -15,7 +15,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from mknodes.site import yamlconfig
-from mknodes.site.writers.base import GeneratedFolder, Writer
+from mknodes.site.writers.base import GeneratedFolder, Writer, docs_files
 from mknodes.utils import log
 from mknodes.utils.icons import bundled_icons_dir
 
@@ -305,6 +305,7 @@ class ZensicalWriter(Writer):
         mirror = gen_dir.resolve() != docs_dir.resolve()
         folder = GeneratedFolder(gen_dir, owned=mirror)
         if mirror:
+            folder.check([*output.files, *docs_files(docs_dir, folder)])
             self._mirror_docs(docs_dir, folder, output)
         icons = IconResolver(fetch=self._fetch_icon, bundled=bundled_icons_dir(self.theme_package))
         pages = {path: icons.update_page(md) for path, md in output.pages.items()}

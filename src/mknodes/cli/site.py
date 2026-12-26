@@ -333,12 +333,16 @@ def _ensure_available(settings: GeneratorSettings, engine: str) -> None:
 def _generate(settings: GeneratorSettings, engine: str) -> tuple[Writer, BuildOutput]:
     from mknodes.site import generate_output
     from mknodes.site.generator import use_inputs
+    from mknodes.site.writers import HandWrittenFilesError
 
     writer = _create_writer(settings, engine)
     try:
         output = generate_output(settings, flavor=writer.get_renderer())
         with use_inputs(settings.input_store):
             cfg_path = writer.write(output)
+    except HandWrittenFilesError as e:
+        logger.error("%s", e)  # noqa: TRY400
+        raise t.Exit(1) from None
     except Exception as e:
         if (missing := _missing_input_error(e)) is None:
             raise

@@ -31,6 +31,10 @@ metadata on top of the project's `mkdocs.yml`. For MkDocs, the `mknodes` entry o
 generated config, since MkDocs can't load it. Page icons from Iconify are mapped to the
 icons bundled with the theme or downloaded into the theme override folder.
 
+The folders of the following engines are generated completely. A folder which already
+contains files of yours in their place (like a hand-written `book.toml`) stops the run with
+an error, nothing gets replaced: choose another one with the `generated_dir` setting.
+
 ### mdBook
 
 The book folder (default `book/`, the `generated_dir` setting) is fully generated:
