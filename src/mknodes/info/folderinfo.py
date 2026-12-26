@@ -140,13 +140,14 @@ class FolderInfo:
         if primary := self.layout.primary:
             return primary.import_module()
         try:
-            return classhelpers.load_module(self.package_name)
+            if projectlayout.is_python_project(self.path):
+                return classhelpers.load_module(self.package_name)
         except ModuleNotFoundError as e:
             if e.name != self.package_name:
                 raise  # the package exists, one of its imports is missing
-            msg = "No import package found for %s (%s): no API docs"
-            logger.warning(msg, self.distribution_name, self.path)
-            return None
+        msg = "No import package found for %s (%s): no API docs"
+        logger.warning(msg, self.distribution_name, self.path)
+        return None
 
     @functools.cached_property
     def griffe_module(self) -> griffe.Module | Alias | None:
@@ -168,12 +169,13 @@ class FolderInfo:
         from mknodes.info import packageinfo
 
         name = self.distribution_name
-        with contextlib.suppress(metadata.PackageNotFoundError):
-            info = packageregistry.get_info(name)
-            # (not the metadata of another folder with the same project)
-            if not isinstance(info.distribution, packageinfo.PyProjectDistribution):
-                return info
-        logger.info("Distribution %s is not installed, using pyproject.toml", name)
+        if projectlayout.is_python_project(self.path):
+            with contextlib.suppress(metadata.PackageNotFoundError):
+                info = packageregistry.get_info(name)
+                # (not the metadata of another folder with the same project)
+                if not isinstance(info.distribution, packageinfo.PyProjectDistribution):
+                    return info
+            logger.info("Distribution %s is not installed, using pyproject.toml", name)
         dist = packageinfo.PyProjectDistribution(self.pyproject.data, self.path)
         if self.pyproject.project.get("name"):
             packageinfo.project_finder.add(dist)

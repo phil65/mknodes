@@ -337,3 +337,20 @@ all = [{include-group = "test"}, {include-group = "all"}, "ruff"]
         ["test", "pytest>=8, ruff"],
         ["all", "pytest>=8, ruff"],
     ]
+
+
+@pytest.mark.parametrize("name", ["", "setup.py", "pyproject.toml"])
+def test_folder_named_like_an_installed_package(
+    tmp_path: pathlib.Path, no_git_env: None, name: str
+):
+    """The name of a folder which isn't a Python project says nothing about a package."""
+    folder = tmp_path / "markdown"
+    folder.mkdir()
+    if name:
+        (folder / name).write_text("", encoding="utf-8")
+    info = folderinfo.FolderInfo(folder)
+    assert info.info.name == ("Markdown" if name else "")
+    assert info.package_names == (["markdown"] if name else [])
+    assert (info.module is not None) is bool(name)
+    assert bool(info.repository_url) is bool(name)
+    assert bool(info.social_info) is bool(name)

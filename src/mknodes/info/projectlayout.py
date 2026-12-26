@@ -70,6 +70,9 @@ NON_PACKAGE_DIRS = frozenset({
     "node_modules",
 })
 
+# Files which make a folder a Python project.
+PROJECT_FILES = ("pyproject.toml", "setup.py", "setup.cfg")
+
 # `[project.urls]` keys (case-insensitive) pointing to the code repository, by priority.
 REPOSITORY_URL_KEYS = ("source", "repository", "source code", "code", "github")
 
@@ -77,6 +80,14 @@ REPOSITORY_URL_KEYS = ("source", "repository", "source code", "code", "github")
 def normalize_name(name: str) -> str:
     """Return the import name a distribution name maps to by convention (PEP 503 + `_`)."""
     return re.sub(r"[-_.]+", "_", name).lower()
+
+
+def is_python_project(path: pathlib.Path) -> bool:
+    """Return whether a folder is a Python project.
+
+    The name of other folders (docs only, ...) says nothing about an installed package.
+    """
+    return any((path / name).is_file() for name in PROJECT_FILES)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -162,7 +173,7 @@ class ProjectLayout:
         packages = (
             _from_settings(root, settings.get("packages"))
             or _from_build_backend(root, pyproject, dist)
-            or _from_installed(dist)
+            or (_from_installed(dist) if pyproject or is_python_project(root) else [])
             or _from_scan(root)
         )
         packages = list({p.name: p for p in packages}.values())
