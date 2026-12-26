@@ -22,6 +22,7 @@ import tomli_w
 from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
+from mknodes.utils.linkreplacer import quote_path
 
 
 if TYPE_CHECKING:
@@ -51,7 +52,7 @@ def _escape(title: str) -> str:
 
 
 def _link(target: str) -> str:
-    return target.replace(" ", "%20")
+    return quote_path(target)
 
 
 def _is_index(target: str | None) -> bool:

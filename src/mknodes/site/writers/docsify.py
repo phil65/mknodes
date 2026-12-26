@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from mknodes.site.writers.base import GeneratedFolder, Writer
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
+from mknodes.utils.linkreplacer import quote_path
 
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ PRISM_LANGUAGES = ("python", "bash", "toml", "yaml", "json", "diff", "markdown",
 def _link(target: str) -> str:
     if "://" in target:
         return target
-    return "/" + target.replace(" ", "%20")  # absolute: the sidebar is used on every page
+    return "/" + quote_path(target)  # absolute: the sidebar is used on every page
 
 
 def nav_to_sidebar(items: list[NavItem], level: int = 0) -> str:
