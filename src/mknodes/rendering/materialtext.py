@@ -99,12 +99,12 @@ def convert(text: str, converters: Converters) -> str:
         stripped = line.lstrip(" ")
         indent = line[: len(line) - len(stripped)]
         if fence:
-            if stripped.startswith(fence) and not stripped[len(fence) :].strip():
+            if _is_fence_closer(stripped, fence):
                 fence = None
             out.append(line)
             i += 1
             continue
-        if m := FENCE_RE.match(stripped):
+        if (m := FENCE_RE.match(stripped)) and _is_fence_opener(m):
             fence = m["fence"]
             if converters.fence_info and m["info"].strip():
                 out.extend(_indent(converters.fence_info(fence, m["info"]), indent))
@@ -162,14 +162,26 @@ def _find_block_end(lines: list[str], start: int, closing: str) -> int | None:
     for i in range(start, len(lines)):
         stripped = lines[i].strip()
         if fence:
-            if stripped.startswith(fence) and not stripped[len(fence) :].strip():
+            if _is_fence_closer(stripped, fence):
                 fence = None
             continue
-        if m := FENCE_RE.match(stripped):
+        if (m := FENCE_RE.match(stripped)) and _is_fence_opener(m):
             fence = m["fence"]
         elif lines[i].rstrip() == closing:
             return i
     return None
+
+
+def _is_fence_opener(match: re.Match[str]) -> bool:
+    """Return whether a fence-like line is a code fence, not a backtick span."""
+    fence = match["fence"]
+    has_closing_run = re.search(rf"`{{{len(fence)},}}", match["info"])
+    return not (fence.startswith("`") and has_closing_run)
+
+
+def _is_fence_closer(line: str, fence: str) -> bool:
+    """Return whether a line closes a fence with at least the opener's length."""
+    return re.fullmatch(rf"{re.escape(fence[0])}{{{len(fence)},}}[ \t]*", line) is not None
 
 
 def _drop_options(body: str) -> str:
