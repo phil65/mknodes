@@ -4,14 +4,13 @@ import re
 from typing import TYPE_CHECKING
 
 import markdown
+import pytest
 
 from mknodes.mdext import execute_ext, makeCodeIncludeExtension
 
 
 if TYPE_CHECKING:
     import pathlib
-
-    import pytest
 
 
 def _exec_markdown() -> markdown.Markdown:
@@ -109,6 +108,12 @@ def test_mknodes_block_with_html_which_is_no_xml():
     html = _convert_block('a<br>`*x*`\n\n```python\ns = "**b**"\n```')
     assert "<p>a<br><code>*x*</code></p>" in html
     assert "**b**" in html
+
+
+@pytest.mark.parametrize("start", ["", "<br>"])  # (with `<br>` it is no XML)
+def test_mknodes_block_keeps_escaped_tags(start: str):
+    html = _convert_block(f"{start}&LT;b&GT; &lt;i&gt; &AMP; &para;")
+    assert f"<p>{start}&lt;b&gt; &lt;i&gt; &amp; \u00b6</p>" in html
 
 
 def test_mknodes_block_does_not_format_code_twice():

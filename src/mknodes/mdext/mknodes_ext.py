@@ -122,7 +122,10 @@ class MkNodesBlock(Block):
                 try:
                     # Parse the HTML string into elements
                     # (XML doesn't know the named entities of HTML, like `&para;`)
-                    rendered_html = ENTITY_RE.sub(lambda m: html.unescape(m[0]), rendered_html)
+                    # Escaped again: `&LT;` is a `<`, too.
+                    rendered_html = ENTITY_RE.sub(
+                        lambda m: html.escape(html.unescape(m[0])), rendered_html
+                    )
                     html_fragment = f"<div>{rendered_html}</div>"
                     parsed = ET.fromstring(html_fragment)
                     _mark_as_rendered(parsed)
