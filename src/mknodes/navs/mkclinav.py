@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any
 
 from mknodes.navs import mknav
 from mknodes.pages import mkpage
-from mknodes.utils import log, reprhelpers
+from mknodes.utils import classhelpers, log, reprhelpers
 
 
 if TYPE_CHECKING:
@@ -63,14 +63,12 @@ class MkCliNav(mknav.MkNav):
         if self._cli_info is not None:
             return self._cli_info
 
-        import importlib
-
         import clinspector
 
         match self.target:
             case str():
                 module, command = self.target.split(":")
-                mod = importlib.import_module(module)
+                mod = classhelpers.load_module(module)
                 instance = getattr(mod, command)
                 self._cli_info = clinspector.get_cmd_info(instance, command=self.prog_name)
             case None:

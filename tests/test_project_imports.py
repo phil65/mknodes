@@ -4,9 +4,11 @@ from importlib import metadata
 import itertools
 import sys
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import pytest
 
+import mknodes as mk
 from mknodes.info import folderinfo, packageinfo
 from mknodes.site import GeneratorSettings, generate_output
 
@@ -77,3 +79,54 @@ def test_metadata_of_not_installed_projects(make_project: MakeProject):
     assert {dist.name for dist in metadata.distributions()} == names
     with pytest.raises(metadata.PackageNotFoundError):
         metadata.version("demoz-other")
+
+
+SCRIPT = """
+import sys
+
+try:
+    import not_installed_dependency
+except ImportError:
+    print("This module needs not_installed_dependency")
+    sys.exit()
+
+class Bar: pass
+"""
+
+
+def test_modules_which_exit(make_project: MakeProject, package: str, caplog):
+    """`sys.exit()` in a module must not end the build (with exit code 0)."""
+    project = make_project(__init__="class Foo: pass\n", script=SCRIPT, zlast="class Baz: pass\n")
+    output = generate_output(GeneratorSettings.load(project))
+    assert {"API/Foo.md", "API/zlast/Baz.md"} <= output.pages.keys()
+    assert "API/script/index.md" not in output.pages
+    assert f"Could not import {package}.script, skipping it" in caplog.text
+
+
+def test_exit_of_one_of_several_packages(make_project: MakeProject, package: str, caplog):
+    project = make_project(__init__="class Foo: pass\n")
+    config = project / "pyproject.toml"
+    text = config.read_text("utf-8")
+    other = f"{package}_other"
+    names = f'module-name = ["{package}", "{other}"]'
+    config.write_text(text.replace(f'module-name = "{package}"', names), "utf-8")
+    (project / "src" / f"{other}.py").write_text("raise SystemExit(1)\n", "utf-8")
+    output = generate_output(GeneratorSettings.load(project))
+    assert f"API/{package}/Foo.md" in output.pages
+    assert f"Skipping API docs for {other}" in caplog.text
+
+
+def test_exit_of_the_project_is_an_error(make_project: MakeProject, package: str):
+    project = make_project(__init__="raise SystemExit\n")
+    with pytest.raises(ImportError, match=rf"{package} calls sys\.exit\(\) when imported"):
+        generate_output(GeneratorSettings.load(project))
+    nav = mk.MkCliNav(f"{package}:app", parent=mk.MkNav())
+    with pytest.raises(ImportError, match="calls sys"):
+        nav.get_children()
+
+
+def test_command_which_exits_when_imported(make_project: MakeProject, package: str):
+    folderinfo.FolderInfo(make_project(__init__="", cli="import sys\nsys.exit(0)\n")).module  # noqa: B018
+    entry_point = metadata.EntryPoint("demo", f"{package}.cli:app", "console_scripts")
+    entry_points = mock.Mock(get_group=lambda _group: [entry_point])
+    assert packageinfo.load_command(entry_points) is None

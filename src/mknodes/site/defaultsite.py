@@ -1,4 +1,3 @@
-import importlib
 import os
 import pathlib
 import re
@@ -6,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 import urllib.parse
 
 import mknodes as mk
-from mknodes.utils import linkreplacer, log
+from mknodes.utils import classhelpers, linkreplacer, log
 
 
 if TYPE_CHECKING:
@@ -82,7 +81,7 @@ def add_api_docs(nav: mk.MkNav, section_name: str = "API") -> mk.MkNav | mk.MkDo
     api = nav.add_nav(section_name)
     for name in names:
         try:
-            module = importlib.import_module(name)
+            module = classhelpers.load_module(name)
         except Exception as e:  # noqa: BLE001
             logger.warning("Skipping API docs for %s: import failed (%s)", name, e)
             continue

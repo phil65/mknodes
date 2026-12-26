@@ -1,7 +1,6 @@
 import contextlib
 import dataclasses
 import functools
-import importlib
 from importlib import metadata
 import pathlib
 import re
@@ -21,7 +20,7 @@ from mknodes.info import (
     pyproject,
     reporegistry,
 )
-from mknodes.utils import icons, log, reprhelpers
+from mknodes.utils import classhelpers, icons, log, reprhelpers
 
 
 if TYPE_CHECKING:
@@ -138,7 +137,7 @@ class FolderInfo:
         if primary := self.layout.primary:
             return primary.import_module()
         try:
-            return importlib.import_module(self.package_name)
+            return classhelpers.load_module(self.package_name)
         except ModuleNotFoundError as e:
             if e.name != self.package_name:
                 raise  # the package exists, one of its imports is missing

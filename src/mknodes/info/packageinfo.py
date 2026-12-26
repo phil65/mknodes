@@ -183,7 +183,7 @@ def load_command(entry_points: epregistry.ModuleEntryPointRegistry[Any]) -> Any:
         return None
     try:
         return scripts[0].load()
-    except Exception as e:  # noqa: BLE001
+    except (Exception, SystemExit) as e:  # noqa: BLE001
         # The dependencies of a project which is not installed can be missing.
         logger.warning("Could not load the command %s: %r", scripts[0].value, e)
         return None

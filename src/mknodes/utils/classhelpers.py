@@ -258,7 +258,7 @@ def get_submodules(
         # filter before importing, so unlisted (e.g. optional) submodules are never imported
         export = mod.__all__ if hasattr(mod, "__all__") else []
         names = [name for name in names if name in export]
-    return [importlib.import_module(f"{mod.__name__}.{name}") for name in names]
+    return [load_module(f"{mod.__name__}.{name}") for name in names]
     # return [
     #     mod
     #     for name, mod in get_members(module, inspect.ismodule)
@@ -266,14 +266,32 @@ def get_submodules(
     # ]
 
 
+def load_module(mod: str) -> types.ModuleType:
+    """Import a module which may be a script: `sys.exit()` is a failed import.
+
+    Otherwise the build would end there, for `sys.exit()` even without an error.
+
+    Args:
+        mod: The module to import.
+
+    Raises:
+        ImportError: The module calls `sys.exit()` when it gets imported
+    """
+    try:
+        return importlib.import_module(mod)
+    except SystemExit as e:
+        msg = f"{mod} calls sys.exit({'' if e.code is None else repr(e.code)}) when imported"
+        raise ImportError(msg) from e
+
+
 @functools.cache
 def import_module(mod: str) -> types.ModuleType:
-    """Cached version of importlib.import_module.
+    """Cached version of `load_module`.
 
     Args:
         mod: The module to import.
     """
-    return importlib.import_module(mod)
+    return load_module(mod)
 
 
 @functools.cache
