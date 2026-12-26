@@ -23,18 +23,18 @@ Options:
 
 from collections import defaultdict
 from functools import partial
-from io import StringIO
 import logging
-import sys
 import traceback
 from typing import TYPE_CHECKING, Any
 
 from markdown.extensions import Extension
 
-from mknodes.utils import diagnostics
+from mknodes.utils import diagnostics, stdout
 
 
 if TYPE_CHECKING:
+    from io import StringIO
+
     from markdown import Markdown
 
 
@@ -92,19 +92,11 @@ def _run_python(
     if extra_globals:
         exec_globals.update(extra_globals)
 
-    # Capture stdout
-    buffer = StringIO()
-    exec_globals["print"] = partial(_buffer_print, buffer)
-
-    # Store original stdout for potential direct writes
-    old_stdout = sys.stdout
-    sys.stdout = buffer
-
-    try:
+    # Capture stdout for this block only
+    with stdout.capture_stdout() as buffer:
+        exec_globals["print"] = partial(_buffer_print, buffer)
         compiled = compile(code, filename="<exec>", mode="exec")
         exec(compiled, exec_globals)
-    finally:
-        sys.stdout = old_stdout
 
     return buffer.getvalue()
 

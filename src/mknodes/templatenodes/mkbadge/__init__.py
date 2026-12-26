@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from jinjarope import htmlfilters, textfilters, utils
 
+from mknodes import rendering
 from mknodes.basenodes import mkimage
 from mknodes.utils import log, resources
 
@@ -118,9 +119,17 @@ class MkBadge(mkimage.MkImage):
             return self._badge_color
         return self.ctx.theme.primary_color
 
+    def get_url(self) -> str:
+        """Return the link URL for this badge, relative to its page when on one."""
+        return (
+            self.ctx.links.get_url(self.target, from_page=self.parent_page) if self.target else ""
+        )
+
     def to_md_unprocessed(self) -> str:
         data = self.get_data()
-        inner = htmlfilters.html_link(data.replace("\n", ""), self.get_url())
+        with rendering.html_output():
+            url = self.get_url()
+        inner = htmlfilters.html_link(data.replace("\n", ""), url)
         return f"<body>{inner}</body>"
 
     @property

@@ -21,7 +21,7 @@ from mknodes.info import (
     pyproject,
     reporegistry,
 )
-from mknodes.utils import icons, log, pathhelpers, reprhelpers
+from mknodes.utils import icons, log, reprhelpers
 
 
 if TYPE_CHECKING:
@@ -290,7 +290,7 @@ class FolderInfo:
         return [
             runner
             for runner in taskrunners.TASK_RUNNERS.values()
-            if any(pathhelpers.find_cfg_for_folder(i, self.path) for i in runner.filenames)
+            if any((self.path / name).exists() for name in runner.filenames)
         ]
 
     @functools.cached_property

@@ -35,15 +35,22 @@ def get_link(env: NodeEnvironmentBase, target: LinkableType, title: str | None =
 
 @jinjarope.pass_environment
 def get_url(env: NodeEnvironmentBase, target: LinkableType) -> str:
-    """Return a markdown link for given target.
+    """Return a URL for given target.
 
-    Target can be a class, a module, a MkPage, MkNav or a string.
+    Target can be a class, a module, a MkPage, MkNav or a string. The URL works in Markdown
+    and in HTML: a `.md` path only if the site engine resolves it in both.
 
     Args:
         env: jinja environment
         target: The thing to link to
     """
-    return env.node.ctx.links.get_url(target)
+    import mknodes as mk
+    from mknodes import rendering
+
+    node = env.node
+    page = node if isinstance(node, mk.MkPage) else node.parent_page
+    with rendering.html_output():
+        return node.ctx.links.get_url(target, from_page=page)
 
 
 def to_html(node: mk.MkNode) -> str:
