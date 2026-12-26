@@ -33,6 +33,21 @@ logger = log.get_logger(__name__)
 type Rule = Callable[[Any, Renderer], str]
 
 
+ICON_RE = re.compile(r":[+\w-]+:")
+
+
+def remove_icons(text: str) -> str:
+    """Remove the icons (`:mdi-file:`) and emojis from a text."""
+    from pymdownx import twemoji_db
+
+    def replace(match: re.Match[str]) -> str:
+        name = match[0]
+        is_icon = "-" in name.strip(":-") or name in twemoji_db.emoji or name in twemoji_db.aliases
+        return "" if is_icon else name
+
+    return ICON_RE.sub(replace, text)
+
+
 class Renderer:
     """Renders nodes as Markdown of one flavour.
 
@@ -49,6 +64,8 @@ class Renderer:
     """`[output.<key>]` section of node files whose template serves as a rule."""
     resolves_html_links: bool = False
     """Whether the site engine also resolves `.md` links written as HTML (set by writers)."""
+    shows_title: ClassVar[bool] = False
+    """Whether pages start with their title as a heading (instead of front matter)."""
     has_mkdocstrings: bool = True
     """Whether the site has mkdocstrings, else `MkDocStrings` renders the API docs itself (set by writers)."""
     _rules: ClassVar[dict[type, Rule]] = {}
@@ -62,13 +79,23 @@ class Renderer:
         return f"{type(self).__name__}()"
 
     def heading_anchor(self, text: str) -> str:
-        """Return the id the flavour's Markdown processor gives a heading with given text.
+        """Return the id of a heading which is the only one on its page."""
+        return self.heading_anchors([text])[0]
 
-        Default: the slug of Python-Markdown's `toc` extension (MkDocs / Zensical).
+    def heading_anchors(self, headings: list[str]) -> list[str]:
+        """Return the ids the flavour's Markdown processor gives the headings of a page.
+
+        Default: the ones of Python-Markdown's `toc` extension (MkDocs / Zensical).
+
+        Args:
+            headings: Markdown text of the headings, in the order of the page
         """
-        from markdown.extensions.toc import slugify
+        import markdown
 
-        return slugify(text, "-")
+        md = markdown.Markdown(extensions=["toc", "attr_list"])
+        lines = [f"# {' '.join(remove_icons(text).split())}" for text in headings]
+        md.convert("\n\n".join(lines))
+        return [token["id"] for token in md.toc_tokens]
 
     @classmethod
     def rule[R: Rule](cls, *node_types: type) -> Callable[[R], R]:

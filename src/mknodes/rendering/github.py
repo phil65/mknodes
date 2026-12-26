@@ -47,6 +47,8 @@ ALERT_TYPES = {
 }
 
 PROGRESS_WIDTH = 10
+HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 
 
 class GithubRenderer(base.Renderer):
@@ -54,10 +56,25 @@ class GithubRenderer(base.Renderer):
 
     name = "github"
     template_key = "github"
+    shows_title = True
 
-    def heading_anchor(self, text: str) -> str:
-        """GitHub's heading ids: lowercase, punctuation removed, each space a `-`."""
-        return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+    def heading_anchors(self, headings: list[str]) -> list[str]:
+        """GitHub's heading ids: lowercase, punctuation removed, each space a `-`.
+
+        A number gets added to repeated ones (`same`, `same-1`).
+        """
+        result: list[str] = []
+        for heading in headings:
+            text = html.unescape(HTML_TAG_RE.sub("", heading))
+            text = LINK_RE.sub(r"\1", text)
+            anchor = re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+            i = 0
+            name = anchor
+            while name in result:
+                i += 1
+                name = f"{anchor}-{i}"
+            result.append(name)
+        return result
 
     def to_html(self, markdown: str, reqs: resources.Resources | None = None) -> str:
         from mknodes.rendering import html as html_render
