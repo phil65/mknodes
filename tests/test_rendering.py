@@ -194,6 +194,47 @@ def test_github_converts_handwritten_material_blocks():
     assert "!!! info" in page.to_markdown()  # material: unchanged
 
 
+def test_material_conversion_ignores_inline_backtick_fence():
+    from mknodes.rendering import github, materialtext
+
+    text = '```inline code``` at start of line.\n\n!!! note "Important"\n    Alert.\n'
+
+    converted = materialtext.convert(text, github.MATERIAL_CONVERTERS)
+
+    assert "```inline code``` at start of line." in converted
+    assert "> [!NOTE]\n> **Important**\n>\n> Alert." in converted
+
+
+def test_material_conversion_accepts_longer_closing_fence():
+    from mknodes.rendering import github, materialtext
+
+    text = '```python\nprint("inside")\n````\n\n!!! note\n    Alert.\n'
+
+    converted = materialtext.convert(text, github.MATERIAL_CONVERTERS)
+
+    assert 'print("inside")' in converted
+    assert "> [!NOTE]" in converted
+
+
+def test_material_block_scanner_accepts_longer_closing_fence():
+    from mknodes.rendering import github, materialtext
+
+    text = (
+        "/// details | Code\n"
+        "    ```python\n"
+        "    print('inside')\n"
+        "    ````\n"
+        "///\n\n"
+        "!!! note\n"
+        "    Alert.\n"
+    )
+
+    converted = materialtext.convert(text, github.MATERIAL_CONVERTERS)
+
+    assert "<details>" in converted
+    assert "> [!NOTE]" in converted
+
+
 def test_github_material_badge():
     badge = mk.MkMaterialBadge("mdi:flag", text="Flag", target="https://x.org")
     md = badge.to_markdown(flavor="github")
