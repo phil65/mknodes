@@ -59,7 +59,7 @@ def _get_readme_text(path: pathlib.Path, ctx: contexts.ProjectContext) -> str:
         if not repo_url:
             return url
         kind = "raw" if is_image else "tree" if target.is_dir() else "blob"
-        file = linkreplacer.quote_path(target.relative_to(root).as_posix())
+        file = linkreplacer.quote_path(ctx.git.get_path(target.relative_to(root).as_posix()))
         return f"{repo_url}/{kind}/{branch}/{file}{suffix}"
 
     return linkreplacer.replace_urls(text, convert)

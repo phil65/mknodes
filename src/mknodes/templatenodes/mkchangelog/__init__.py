@@ -31,6 +31,7 @@ def get_changelog(
     convention: str,
     sections: tuple[str, ...] | None = None,
     filter_commits: str | None = None,
+    subfolder: str = "",
 ) -> str:
     """Get changelog formatted as markdown.
 
@@ -40,31 +41,39 @@ def get_changelog(
         convention: Which changelog convention to apply
         sections: Optionally filter sections
         filter_commits: The Git revision-range used to filter commits in git-log.
+        subfolder: Folder in the repository if `repository` is a subfolder: only commits
+                   which change it are shown
     """
+    kwargs: dict[str, Any] = dict(
+        repository=repository,
+        convention=convention,
+        parse_refs=True,
+        parse_trailers=True,
+        sections=list(sections) if sections else None,
+    )
     # git-changelog writes to `sys.stdout`. One changelog at a time, the resolve phase
     # builds them in worker threads.
     with _LOCK, stdout.capture_stdout():
         try:
-            _changelog, text = git_changelog.build_and_render(
-                repository=repository,
-                template=template,
-                convention=convention,
-                parse_refs=True,
-                parse_trailers=True,
-                filter_commits=filter_commits,
-                sections=list(sections) if sections else None,
-            )
+            changelog = git_changelog.build(filter_commits=filter_commits, **kwargs)
         except ValueError:
             # try without commit range
-            _changelog, text = git_changelog.build_and_render(
-                repository=repository,
-                template=template,
-                convention=convention,
-                parse_refs=True,
-                parse_trailers=True,
-                sections=list(sections) if sections else None,
-            )
-    return text
+            changelog = git_changelog.build(**kwargs)
+        if subfolder:
+            _filter_changelog(changelog)
+        return git_changelog.render(changelog, template=template)
+
+
+def _filter_changelog(changelog: git_changelog.Changelog) -> None:
+    """Remove the commits which don't change its folder (and versions without any other)."""
+    # git-changelog needs all commits to assign them to the versions. Git runs in the folder.
+    hashes = set(changelog.run_git("log", "--format=%H", "--", ".").split())
+    for version in changelog.versions_list:
+        for section in version.sections_list:
+            section.commits = [i for i in section.commits if i.hash in hashes]
+        version.sections_list = [i for i in version.sections_list if i.commits]
+        version.sections_dict = {i.type: i for i in version.sections_list}
+    changelog.versions_list = [i for i in changelog.versions_list if i.sections_list]
 
 
 class MkChangelog(mktext.MkText):
@@ -115,8 +124,10 @@ class MkChangelog(mktext.MkText):
             cfg := self.ctx.metadata.pyproject_file.tool.get("git-changelog")
         ):
             filter_commits = cfg.get("filter-commits")
+        subfolder = self.ctx.git.subfolder if self._repository is None else ""
         return dict(
             repository=str(self.repository),
+            **({"subfolder": subfolder} if subfolder else {}),
             template=self.template,
             convention=self.convention,
             sections=list(self.sections) if self.sections else None,

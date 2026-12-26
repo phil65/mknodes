@@ -87,7 +87,7 @@ class FolderInfo:
         except git.InvalidGitRepositoryError:  # a folder without git
             self.path = pathlib.Path(path or ".").resolve()
         else:
-            self.path = pathlib.Path(self.git.working_dir)
+            self.path = self.git.project_dir
         if (self.path / "pyproject.toml").is_file():
             self.pyproject = pyproject.PyProject(self.path)
         else:  # e.g. docs only, or a project with setup.py
@@ -103,8 +103,9 @@ class FolderInfo:
 
     @property
     def local_name(self) -> str:
-        """Name of the git repository, or of the folder if it has no git."""
-        return self.git.repo_name if self.git is not None else self.path.name
+        """Name of the git repository, or of the folder if it isn't a repository itself."""
+        is_repository = self.git is not None and not self.git.subfolder
+        return self.git.repo_name if is_repository else self.path.name
 
     @functools.cached_property
     def layout(self) -> projectlayout.ProjectLayout:
