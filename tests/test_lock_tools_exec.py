@@ -5,9 +5,12 @@ import sys
 import threading
 from typing import TYPE_CHECKING
 
+import pytest
+
 from mknodes.data import tools
 from mknodes.info import folderinfo
 from mknodes.inputs import InputStore
+from mknodes.inputs.store import InputEntry
 from mknodes.mdext import execute_ext
 
 
@@ -26,6 +29,22 @@ def test_input_store_save_preserves_foreign_lock_version(tmp_path: pathlib.Path)
     store = InputStore(lock_path, mode="live")
     assert store.save() is False
     assert lock_path.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("version", [{}, {"version": None}, {"version": 99}])
+def test_lock_files_of_other_versions_are_kept_until_deleted(
+    tmp_path: pathlib.Path, version: dict[str, int | None]
+) -> None:
+    lock_path = tmp_path / "mknodes.lock"
+    original = json.dumps({**version, "inputs": {"icon": {"mdi:home": {"value": "<svg/>"}}}})
+    lock_path.write_text(original, encoding="utf-8")
+    store = InputStore(lock_path)
+    store.entries["license", "MIT"] = InputEntry({"name": "MIT"}, "2026-01-01", "spdx")
+    assert not store.save()
+    assert lock_path.read_text(encoding="utf-8") == original
+    lock_path.unlink()
+    assert store.save()
+    assert "MIT" in InputStore(lock_path).to_lock_data()["inputs"]["license"]
 
 
 def test_tool_detection_does_not_search_parent_folders(tmp_path: pathlib.Path) -> None:
@@ -100,3 +119,14 @@ def test_execute_ext_stdout_is_isolated_per_thread() -> None:
     assert sys.stdout is original_stdout
     assert results["A"] == "from-A"
     assert results["B"] == "from-B"
+
+
+def test_task_runners_of_parent_folders_are_not_shown(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "Makefile").write_text("help:\n", encoding="utf-8")
+    project = tmp_path / "subproject"
+    project.mkdir()
+    (project / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
+    assert folderinfo.FolderInfo(project).task_runners == []
+    (project / "Makefile").write_text("help:\n", encoding="utf-8")
+    (runner,) = folderinfo.FolderInfo(project).task_runners
+    assert runner.identifier == "makefile"
