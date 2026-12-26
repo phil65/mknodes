@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import yaml
 import yamling
 from yamling import deepmerge
+from yamling.yaml_loaders import get_include_constructor
 
 from mknodes.utils import log
 
@@ -51,6 +52,8 @@ def _construct_env_default(loader: Any, _suffix: str, node: yaml.Node) -> Any:
     return loader.construct_object(node.value[-1], deep=True) if has_default else None
 
 
+# yamling 2.2 turns it off for safe loaders which don't have their own
+ConfigLoader.add_constructor("!include", get_include_constructor())
 # The first matching prefix counts
 ForeignConfigLoader.add_multi_constructor("!ENV", _construct_env_default)
 for _cls in (ConfigLoader, ForeignConfigLoader):
