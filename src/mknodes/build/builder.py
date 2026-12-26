@@ -124,6 +124,47 @@ def _set_file_name(page: mk.MkPage, stem: str) -> None:
     page._file_name = f"{stem}.md"  # as it is, whatever file names titles get
 
 
+def page_url(path: str) -> str:
+    """Return the directory-style URL of a page path (`a/b.md`, `a/b/index.md` -> `a/b/`)."""
+    p = pathlib.PurePosixPath(path)
+    stem = p.with_suffix("")
+    if p.name in {"index.md", "README.md"}:
+        return f"{stem.parent.as_posix()}/".removeprefix("./")
+    return f"{stem.as_posix()}/"
+
+
+def _rename_url_collisions(nodes: Iterable[mk.MkNode]) -> bool:
+    """Give pages with the URL of an index page a new path (`a/b.md` and `a/b/index.md`).
+
+    Returns:
+        Whether pages were renamed.
+    """
+    import mknodes as mk
+
+    unique = {id(node): node for node in nodes if isinstance(node, mk.MkPage)}
+    pages = [page for page in unique.values() if _is_included(page)]
+    paths = {page.resolved_file_path: page for page in pages}
+    index_pages = {
+        page_url(path): path for path in paths if path.endswith(("index.md", "README.md"))
+    }
+    urls = {page_url(path) for path in paths}
+    renamed = False
+    for path, page in paths.items():
+        url = page_url(path)
+        if index_pages.get(url, path) == path:
+            continue
+        stem = page.path.removesuffix(".md")
+        i = 1
+        while page_url(f"{path.removesuffix('.md')}-{i}.md") in urls:
+            i += 1
+        _set_file_name(page, f"{stem}-{i}")
+        new = page.resolved_file_path
+        logger.warning("Page %s collides with %s, renaming to %s", path, index_pages[url], new)
+        urls.add(page_url(new))
+        renamed = True
+    return renamed
+
+
 def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
     """Give pages with the path of another page a new one (`intro.md` -> `intro_1.md`).
 
@@ -245,6 +286,7 @@ class DocBuilder:
         show_page_info: bool = False,
         global_resources: bool = True,
         max_workers: int | None = None,
+        unique_urls: bool = False,
     ) -> None:
         """Constructor.
 
@@ -257,12 +299,15 @@ class DocBuilder:
             global_resources: Collect page CSS / JS for the whole site. If False, they get
                               moved into the page templates (only these pages load them).
             max_workers: Render pages in that many threads (default: sequentially).
+            unique_urls: Rename pages with the URL of an index page (`guide.md` and
+                         `guide/index.md`): engines with directory-style URLs lose one.
         """
         self.renderer = rendering.get_renderer(flavor)
         self.render_jinja = render_jinja
         self.show_page_info = show_page_info
         self.global_resources = global_resources
         self.max_workers = max_workers
+        self.unique_urls = unique_urls
 
     def build(self, root: mk.MkNav, theme: mk.Theme | None = None) -> BuildOutput:
         """Render given tree.
@@ -309,7 +354,10 @@ class DocBuilder:
 
         all_nodes = inputs.run_passes(walk)
         nodes = [node for _, node in all_nodes]
-        if _rename_sections(nodes) | _rename_duplicates(nodes):
+        renamed = _rename_sections(nodes) | _rename_duplicates(nodes)
+        if self.unique_urls:
+            renamed |= _rename_url_collisions(nodes)
+        if renamed:
             # Templates rendered by the walk can contain links to the renamed pages.
             rendercache.invalidate_all()
             all_nodes = inputs.run_passes(walk)

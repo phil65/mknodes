@@ -8,6 +8,7 @@ import pytest
 
 import mknodes as mk
 from mknodes.build import BuildOutput, DocBuilder, NavItem
+from mknodes.site import GeneratorSettings, generate_output
 
 
 if TYPE_CHECKING:
@@ -187,3 +188,38 @@ def test_class_pages_with_the_same_name():
     assert [id(p) for p in doc.nav.get_pages()] == [id(p) for p in pages]
     page = doc.add_class_page(second)  # the same class again
     assert [id(p) for p in doc.nav.get_pages()] == [id(pages[0]), id(page)]
+
+
+def test_links_to_pages_with_the_url_of_a_section():
+    """`guide.md` and `guide/index.md` are both served at `guide/`."""
+    nav = mk.MkNav()
+    home = nav.add_page("Home", is_index=True)
+    _add_page(nav.add_nav("guide"), "Index", is_index=True)
+    page = nav.add_page("Guide")
+    page += "text"
+    _add_page(nav, "guide-1", path="other")
+    home += mk.MkLink(page, "link")
+    home += mk.MkText("{{ page | get_link('template') }}", render_jinja=True)
+    home.get_items()[-1].variables["page"] = page
+    pages = DocBuilder(unique_urls=True).build(nav).pages
+    assert set(pages) == {"index.md", "guide/index.md", "guide-1.md", "other.md"}
+    assert "[link](./guide-1.md)" in pages["index.md"]
+    assert "[template](./guide-1.md)" in pages["index.md"]
+
+
+def test_generator_renames_pages_before_rendering(tmp_path: pathlib.Path):
+    script = """
+import mknodes as mk
+
+def build(root, theme):
+    home = root.add_page("Home", is_index=True)
+    root.add_nav("guide").add_page("Index", is_index=True).append("x")
+    page = root.add_page("Guide")
+    page += "x"
+    home += mk.MkLink(page, "link")
+"""
+    (tmp_path / "build.py").write_text(script, "utf-8")
+    settings = GeneratorSettings.load(tmp_path, build_fn="build.py:build")
+    output = generate_output(settings)
+    assert "[link](./guide-1.md)" in output.pages["index.md"]
+    assert _menu(output.nav)[2] == ("Guide", "guide-1.md")
