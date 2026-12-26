@@ -1,5 +1,6 @@
 """Regression tests for the Markdown extensions (`/// mknodes`, `python exec`, codeinclude)."""
 
+import re
 from typing import TYPE_CHECKING
 
 import markdown
@@ -9,6 +10,8 @@ from mknodes.mdext import execute_ext, makeCodeIncludeExtension
 
 if TYPE_CHECKING:
     import pathlib
+
+    import pytest
 
 
 def _exec_markdown() -> markdown.Markdown:
@@ -113,3 +116,53 @@ def test_mknodes_block_does_not_format_code_twice():
     assert "<code>a_*x*_</code> <em>b</em>" in html
     assert "**b** [a](b)" in html
     assert '<a href="#the-head">The head</a>' in html
+
+
+TABS_PAGE = """
+=== "A"
+
+    native 1
+
+=== "B"
+
+    native 2
+
+/// mknodes
+{{ mk.MkTabbed({"C": "text", "D": "text"}) }}
+///
+
+/// mknodes
+{{ mk.MkTabbed({"C": "text", "D": "text"}) }}
+///
+
+```python exec="true" source="tabbed-left"
+print("x")
+```
+
+```python exec="true" source="tabbed-left"
+print("y")
+```
+"""
+
+
+def test_tab_sets_of_blocks_are_independent(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Radio buttons with the same name are one group: all other tab sets are blank."""
+    monkeypatch.chdir(tmp_path)  # (no mkdocs.yml: default extensions for the blocks)
+    md = markdown.Markdown(
+        extensions=["pymdownx.superfences", "pymdownx.tabbed", "mknodes.mdext"],
+        extension_configs={
+            "pymdownx.tabbed": {"alternate_style": True},
+            "pymdownx.superfences": {"custom_fences": execute_ext.get_custom_fences()},
+        },
+    )
+    html = md.convert(TABS_PAGE)
+    inputs = re.findall(r"<input [^>]*>", html)
+    names = [re.search(r'name="([^"]+)"', i)[1] for i in inputs]
+    ids = [re.search(r'id="([^"]+)"', i)[1] for i in inputs]
+    assert len(set(names)) == 5  # noqa: PLR2004
+    assert len(set(ids)) == len(ids) == 10  # noqa: PLR2004
+    assert re.findall(r'<label for="([^"]+)"', html) == ids
+    assert [name for name in names if name == "__tabbed_1"] == ["__tabbed_1"] * 2  # native tabs
+    assert md.reset().convert(TABS_PAGE) == html  # the same in every build

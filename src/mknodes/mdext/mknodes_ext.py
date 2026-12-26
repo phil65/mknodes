@@ -17,6 +17,7 @@ from pymdownx.blocks.block import Block
 from pymdownx.superfences import fence_code_format
 import yamling
 
+from mknodes.mdext.tabs import make_ids_unique
 from mknodes.utils import diagnostics, icons
 
 
@@ -109,6 +110,9 @@ class MkNodesBlock(Block):
                 # Create a markdown instance with the extensions
                 md = markdown.Markdown(extensions=ext_names, extension_configs=ext_configs)
                 rendered_html = md.convert(rendered_markdown)
+                # (the tracker belongs to the page)
+                number = self.tracker["blocks"] = self.tracker.get("blocks", 0) + 1
+                rendered_html = make_ids_unique(rendered_html, f"block{number}")
 
                 # Create a div to hold the HTML content
                 content_div = ET.SubElement(block, "div")
