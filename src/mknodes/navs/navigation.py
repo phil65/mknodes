@@ -76,8 +76,11 @@ class Navigation:
                 future.result()
         new = [k for k in self._data if k not in before]
         new.sort(key=lambda k: self._ranks.get(k, len(pending)))
-        ordered = [k for k in self._data if k in before] + new
-        self._data = {k: self._data[k] for k in ordered}
+        # Add them again in this order: the first one with a title gets it as its key.
+        paths = [(*k[:-1], self._titles.pop(k)) if k in self._titles else k for k in new]
+        nodes = [self._data.pop(k) for k in new]
+        for path, node in zip(paths, nodes):
+            self.add(path, node)
 
     def add_pending(self, register_fn: PendingFn) -> None:
         """Add a pending registration to be executed lazily."""

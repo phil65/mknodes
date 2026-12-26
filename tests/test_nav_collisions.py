@@ -1,6 +1,7 @@
 """Entries of a nav with the same title or path: every page has to be written and listed."""
 
 import json
+import time
 from typing import TYPE_CHECKING
 
 from jinjarope import textfilters
@@ -9,6 +10,7 @@ import pytest
 import mknodes as mk
 from mknodes.build import BuildOutput, DocBuilder, NavItem
 from mknodes.site import GeneratorSettings, generate_output
+from mknodes.site.generator import resolve_url_collisions
 
 
 if TYPE_CHECKING:
@@ -143,6 +145,26 @@ def test_routes_with_the_same_path():
     ]
 
 
+def test_order_of_routes_with_the_same_path():
+    """The order of the route functions counts, not which one is done first."""
+    nav = mk.MkNav()
+
+    @nav.route.page("Guide", path="first")
+    def _first(page: mk.MkPage):
+        end = time.monotonic() + 10
+        while not nav.nav.items() and time.monotonic() < end:  # until the second one is done
+            time.sleep(0.001)
+        page += "1"
+
+    @nav.route.page("Guide", path="second")
+    def _second(page: mk.MkPage):
+        page += "2"
+
+    assert nav.nav.to_literate_nav() == "* [Guide](first.md)\n* [Guide](second.md)\n"
+    assert nav.nav["Guide"].path == "first.md"
+    assert _menu(_build(nav).nav) == [("Guide", "first.md"), ("Guide", "second.md")]
+
+
 def test_sections_with_the_same_title_and_an_index_page():
     nav = mk.MkNav()
     home = nav.add_page("Home", is_index=True)
@@ -223,3 +245,20 @@ def build(root, theme):
     output = generate_output(settings)
     assert "[link](./guide-1.md)" in output.pages["index.md"]
     assert _menu(output.nav)[2] == ("Guide", "guide-1.md")
+
+
+@pytest.mark.parametrize("page_first", [True, False])
+def test_page_named_like_an_index_page(page_first: bool):
+    """`my_index.md` isn't the index page of `my_index/`."""
+    nav = mk.MkNav()
+    if page_first:
+        _add_page(nav, "my_index")
+    _add_page(nav.add_nav("my_index"), "Index", is_index=True)
+    if not page_first:
+        _add_page(nav, "my_index")
+    pages = DocBuilder(unique_urls=True).build(nav).pages
+    assert set(pages) == {"my_index/index.md", "my_index-1.md"}
+    names = ["my_index.md", "my_index/index.md"]
+    output = BuildOutput(pages=dict.fromkeys(names if page_first else reversed(names), ""))
+    resolve_url_collisions(output)
+    assert set(output.pages) == {"my_index/index.md", "my_index-1.md"}
