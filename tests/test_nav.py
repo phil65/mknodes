@@ -249,5 +249,62 @@ def test_links_in_summary_and_navs():
     assert _targets(items[2].children) == links
 
 
+def test_folder_with_links_between_the_files(tmp_path: pathlib.Path):
+    folder = tmp_path / "content"
+    files = {
+        "index.md": "[a](getting-started.md#top) [b](sub-dir/more-info.md) [c](sub-dir/)\n"
+        "![l](images/my%20logo.png) `[x](getting-started.md)`\n\n"
+        "[ref]: getting-started.md\n",
+        "getting-started.md": "[home](index.md) [gone](gone.md) [web](https://example.com/a-b.md)",
+        "sub-dir/index.md": '<img src="../images/my logo.png"> [d](data.csv)',
+        "sub-dir/more-info.md": "[up](../getting-started.md) [out](../../secret.txt) [h](.env)",
+        "sub-dir/data.csv": "csv",
+        "sub-dir/.env": "hidden",
+        "images/my logo.png": "png",
+        "images/unused.png": "png",
+        "../secret.txt": "secret",
+    }
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, "utf-8")
+    nav = mk.MkNav()
+    nav.add_nav("Docs").parse.folder(folder)
+    output = DocBuilder().build(nav)
+    pages = {
+        path.removeprefix("Docs/"): text.split("---\n")[-1].strip()
+        for path, text in output.pages.items()
+    }
+    assert pages == {
+        "index.md": "[a](./getting_started.md#top) [b](sub-dir/more_info.md) "
+        "[c](sub-dir/index.md)\n![l](images/my%20logo.png) `[x](getting-started.md)`\n\n"
+        "[ref]: ./getting_started.md",
+        "getting_started.md": "[home](./index.md) [gone](gone.md) [web](https://example.com/a-b.md)",
+        "sub-dir/index.md": files["sub-dir/index.md"],
+        "sub-dir/more_info.md": "[up](../getting_started.md) [out](../../secret.txt) [h](.env)",
+    }
+    # Only linked files of the folder are published.
+    assert output.assets == {"Docs/images/my logo.png": b"png", "Docs/sub-dir/data.csv": b"csv"}
+    section = output.nav[0].children
+    assert [item.title for item in section] == ["Docs", "getting_started", "sub-dir"]  # no `images`
+
+
+def test_folder_links_to_renamed_pages(tmp_path: pathlib.Path):
+    """`a-b.md` and `a_b.md` give the same path."""
+    (tmp_path / "a-b.md").write_text("first [x](a_b.md)", "utf-8")
+    (tmp_path / "a_b.md").write_text("second [x](a-b.md)", "utf-8")
+    nav = mk.MkNav()
+    nav.parse.folder(tmp_path)
+    pages = DocBuilder().build(nav).pages
+    assert pages["a_b.md"].endswith("first [x](./a_b_1.md)")
+    assert pages["a_b_1.md"].endswith("second [x](./a_b.md)")
+
+
+def test_sections_without_pages_are_not_in_the_menu():
+    nav = mk.MkNav()
+    nav.add_page("Page").append("text")
+    nav.add_nav("Empty").add_nav("Also empty")
+    assert _targets(DocBuilder().build(nav).nav) == {"Page": "page.md"}
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

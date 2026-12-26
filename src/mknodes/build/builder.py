@@ -167,12 +167,15 @@ def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
 
 
 def _without_targets(items: list[NavItem], targets: set[str]) -> list[NavItem]:
-    """Return the nav without the links to given pages (and sections left empty)."""
+    """Return the nav without the links to given pages, and without empty sections.
+
+    Site engines show a section without pages as a link to `None`.
+    """
     result = []
     for item in items:
         if item.target in targets:
             continue
-        if item.children:
+        if item.is_section:
             item.children = _without_targets(item.children, targets)
             if not item.children:
                 continue
@@ -371,8 +374,7 @@ class DocBuilder:
         inputs.run_passes(lambda: self._add_templates(output, [t for t in templates if t]))
         output.nav = root.nav.to_nav_items()
         hidden = {pathlib.PurePath(page.resolved_file_path).as_posix() for page in excluded}
-        if hidden := hidden - output.pages.keys():
-            output.nav = _without_targets(output.nav, hidden)
+        output.nav = _without_targets(output.nav, hidden - output.pages.keys())
         if theme:
             theme.adapt_extras(output.extra)
         logger.info("Built %s pages, %s assets", len(output.pages), len(output.assets))

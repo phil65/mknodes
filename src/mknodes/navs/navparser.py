@@ -10,7 +10,7 @@ from urllib import parse
 import yaml
 
 from mknodes.basenodes import mkcode, mklink
-from mknodes.navs import mknav
+from mknodes.navs import folderpages, mknav
 from mknodes.pages import metadata, mkpage
 from mknodes.utils import classhelpers, helpers, log
 
@@ -84,8 +84,16 @@ def _is_link(target: str) -> bool:
     return bool(re.match(r"(https?://|mailto:)", target, re.IGNORECASE))
 
 
-def _add_file_content(page: mk.MkPage, path: pathlib.Path) -> None:
-    """Add the text of a file to a page, its front matter fills the unset page metadata."""
+def _add_file_content(
+    page: mk.MkPage, path: pathlib.Path, folder: folderpages.SourceFolder | None = None
+) -> None:
+    """Add the text of a file to a page, its front matter fills the unset page metadata.
+
+    Args:
+        page: The page
+        path: Path of the file
+        folder: The folder the page belongs to (for links to its other files)
+    """
     text = path.read_text(encoding="utf-8")
     try:
         data, text = metadata.Metadata.parse(text)
@@ -93,7 +101,11 @@ def _add_file_content(page: mk.MkPage, path: pathlib.Path) -> None:
         logger.warning("Showing the front matter of %s as text: %s", path, e)
         data = metadata.Metadata()
     page.metadata.update({k: v for k, v in data.items() if page.metadata.get(k) is None})
-    page += text
+    if folder is None:
+        page += text
+    else:
+        page += folderpages.MkFileText(text, path, folder)
+        folder.add_page(path, page)
 
 
 def from_list(
@@ -309,6 +321,9 @@ class NavParser:
         - index.md files become index pages for their respective folders.
         - Hidden folders (starting with '.' or '_') are ignored.
         - Page titles can be overridden using page metadata.
+        - Links between the files are adapted to the paths of the pages. Images and other
+          files are added to the website if a page links to them.
+        - Folders without pages are left out.
 
         Args:
             folder: The folder to load .md and .html files from.
@@ -325,9 +340,19 @@ class NavParser:
             folder_nav = parser.folder("docs/", recursive=True, toc=False)
             ```
         """
+        folder = pathlib.Path(folder)
+        self._add_folder(folder, folderpages.SourceFolder(folder), recursive, kwargs)
+        return self._nav
+
+    def _add_folder(
+        self,
+        folder: pathlib.Path,
+        source: folderpages.SourceFolder,
+        recursive: bool,
+        kwargs: dict[str, Any],
+    ) -> None:
         import mknodes as mk
 
-        folder = pathlib.Path(folder)
         nav = self._nav
         paths = sorted(folder.iterdir())
         names = {path.stem for path in paths}
@@ -336,26 +361,26 @@ class NavParser:
             if recursive and path.is_dir() and not is_hidden and any(path.iterdir()):
                 path = folder / path.parts[-1]
                 subnav = mk.MkNav(path.name)
-                subnav.parse.folder(folder=path, **kwargs)
-                nav += subnav
-                logger.debug("Loaded subnav from from %s", path)
+                subnav.parse._add_folder(path, source, recursive, kwargs)
+                if subnav.nav:
+                    nav += subnav
+                    logger.debug("Loaded subnav from from %s", path)
             elif path.name == "index.md":
                 logger.debug("Loaded index page from %s", path)
                 page = mk.MkPage(path=path.name, **kwargs)
-                _add_file_content(page, path)
+                _add_file_content(page, path, source)
                 if page.metadata.title is None:
                     page.title = nav.title or "Home"
                 nav.index_page = page
             elif path.suffix in {".md", ".html"} and path.name != "SUMMARY.md":
                 page = mk.MkPage(path=path.name, parent=nav, **kwargs)
                 key = page.title  # from the file name
-                _add_file_content(page, path)
+                _add_file_content(page, path, source)
                 # A title used twice must not replace the other nav entry.
                 if page.title not in names and page.title not in nav.nav:
                     key = page.title
                 nav.nav.add(key, page)
                 logger.debug("Loaded page from from %s", path)
-        return nav
 
     def module(
         self,
