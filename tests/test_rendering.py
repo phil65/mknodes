@@ -325,3 +325,11 @@ def test_block_subclasses_inherit_flavor_rules():
     tab = mk.MkTab("Body", title="One", select=True)
     for flavor in ("github", "myst"):
         assert tab_block.to_markdown(flavor=flavor) == tab.to_markdown(flavor=flavor)
+
+
+def test_cached_templates_depend_on_mkdocstrings():
+    node = mk.MkText("{{ 'textwrap.TextWrapper' | MkDocStrings }}", render_jinja=True)
+    assert "::: textwrap" in node.to_markdown()
+    renderer = rendering.get_renderer("material")
+    renderer.has_mkdocstrings = False
+    assert "::: textwrap" not in node.to_markdown(flavor=renderer)
