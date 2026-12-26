@@ -202,7 +202,7 @@ def test_card_badge_and_get_url_filter_links(
     assert f'<a href="{prefix}{page_path}">' in markdown
     assert f'<a href="{prefix}{home_path}">' in markdown
     assert f"<body><a href='{prefix}{page_path}'>" in markdown
-    assert "[url-filter](../Guide/target.md)" in markdown
+    assert f"[url-filter]({prefix}{page_path})" in markdown
     html = output.templates["Other/src.html"]
     assert f'<a href="{prefix}{page_path}">bar</a>' in html
 
@@ -224,3 +224,17 @@ def test_card_and_badge_links_for_engine(engine: str):
         assert f"<body><a href='{url}'>" in markdown
     else:
         assert "](../Guide/target.md)" in markdown
+
+
+@pytest.mark.parametrize("engine", ["zensical", "mkdocs"])
+@pytest.mark.parametrize("base_url", ["", "https://x.org/"])
+def test_get_url_filter_works_in_html(engine: str, base_url: str):
+    renderer = get_writer(engine)(GeneratorSettings()).get_renderer()
+    root = _create_root(base_url)
+    page = root.add_nav("Other").add_page("Src")
+    text = '<a href="{{ target | get_url }}">html</a> [text]({{ target | get_url }})'
+    variables = {"target": root.nav["Guide"].nav["Target"]}
+    page += mk.MkText(text, render_jinja=True, variables=variables)
+    markdown = DocBuilder(flavor=renderer).build(root).pages["Other/src.md"]
+    url = f"{base_url or '../../'}Guide/target/" if engine == "mkdocs" else "../Guide/target.md"
+    assert f'<a href="{url}">html</a> [text]({url})' in markdown

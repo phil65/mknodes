@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING, Any
 
-from mknodes import rendering
 from mknodes.basenodes import mkbinaryimage
 from mknodes.templatenodes import mktemplate
 from mknodes.utils import log, resources
@@ -55,11 +54,6 @@ class MkCard(mktemplate.MkTemplate):
         self.caption = caption
         self.size = size
         self.path_dark_mode = path_dark_mode
-
-    def get_content(self) -> resources.NodeContent:
-        """Render the card HTML with page URLs for links (engines may not rewrite HTML links)."""
-        with rendering.html_output():
-            return super().get_content()
 
     @classmethod
     def for_page(cls, page: mkpage.MkPage):
