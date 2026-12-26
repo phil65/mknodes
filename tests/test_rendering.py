@@ -216,6 +216,14 @@ def test_material_conversion_accepts_longer_closing_fence():
     assert "> [!NOTE]" in converted
 
 
+def test_material_conversion_after_code_with_windows_line_endings():
+    from mknodes.rendering import github, materialtext
+
+    text = "```py\r\nx = 1\r\n```\r\n\r\n!!! note\r\n    Alert.\r\n"
+
+    assert "> [!NOTE]" in materialtext.convert(text, github.MATERIAL_CONVERTERS)
+
+
 def test_material_block_scanner_accepts_longer_closing_fence():
     from mknodes.rendering import github, materialtext
 
