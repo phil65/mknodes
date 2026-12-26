@@ -49,6 +49,8 @@ class MkNav(mknode.MkNode):
         from mknodes.navs import navigation, navparser, navrouter
 
         self.title = section
+        self._folder: str | None = None
+        """Name of the folder for the pages (default: the title)."""
         self.filename = filename
         self.nav = navigation.Navigation()
         """Navigation object containing all child items."""

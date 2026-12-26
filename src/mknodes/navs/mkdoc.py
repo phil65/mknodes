@@ -167,7 +167,14 @@ class MkDoc(mknav.MkNav):
             parent=self,
             **kwargs,
         )
-        self.nav[page.path.removesuffix(".md"),] = page
+        # The page of a class replaces an older one, but not the page of another class.
+        for key, item in self.nav.items():
+            match item:
+                case mkclasspage.MkClassPage() if item.klass is klass and item.path == page.path:
+                    self.nav[key] = page
+                    break
+        else:
+            self.nav.add(page.path.removesuffix(".md"), page)
         self.ctx.links.register_object_page(apiscope.class_path(klass), page)
         return page
 

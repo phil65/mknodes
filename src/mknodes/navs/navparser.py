@@ -247,7 +247,7 @@ class NavParser:
                 else:
                     msg = "No SUMMARY.md / index.py found."
                     raise RuntimeError(msg)
-                self._nav[m[1]] = subnav
+                self._nav.nav.add(m[1], subnav)
                 logger.debug("Created subsection %s from %s", m[1], file_path)
 
             # * [Example](example_folder/sub_1.md)
@@ -268,7 +268,7 @@ class NavParser:
                 else:
                     p = m[2] if m[2].startswith(("->", r"{{")) else path.parent / m[2]
                     node = str2node(path=p, name=m[1], parent=self._nav, **kwargs)
-                    self._nav[m[1]] = node
+                    self._nav.nav.add(m[1], node)
                     logger.debug("Created page %s from %s", m[1], m[2])
 
             # * Section/
@@ -279,7 +279,7 @@ class NavParser:
                 subnav = mknav.MkNav(m[1], parent=self._nav)
                 text = "\n".join(unindented)
                 subnav.parse.text(text, path=path, **kwargs)
-                self._nav[m[1]] = subnav
+                self._nav.nav.add(m[1], subnav)
         return self._nav
 
     def folder(
@@ -344,7 +344,7 @@ class NavParser:
                 # A title used twice must not replace the other nav entry.
                 if page.title not in names and page.title not in nav.nav:
                     key = page.title
-                nav[key] = page
+                nav.nav.add(key, page)
                 logger.debug("Loaded page from from %s", path)
         return nav
 

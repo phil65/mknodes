@@ -36,7 +36,7 @@ class Router:
                 node.created_by = fn
             elif isinstance(node, mknav.MkNav) and node.index_page is not None:
                 node.index_page.created_by = fn
-            nav.nav[path] = node
+            nav.nav.add(path, node)
 
         for path, (fn, kwargs, condition) in self._nav_registry.items():
             node = mknav.MkNav(path[-1], parent=nav, **kwargs)
@@ -49,7 +49,7 @@ class Router:
             node.parent = nav  # in case a new MkNav was generated
             if node.index_page is not None:
                 node.index_page.created_by = fn
-            nav.nav[path] = node
+            nav.nav.add(path, node)
 
         for path, (fn, kwargs, condition) in self._page_registry.items():
             p = path[-1] if path else (nav.title or "Home")
@@ -62,7 +62,7 @@ class Router:
                 page._node_name = fn.__name__  # ty: ignore[missing-attribute]
             page.parent = nav  # in case a new MkPage was generated
             page.created_by = fn
-            nav.nav[path or nav.title or "Home"] = page
+            nav.nav.add(path or nav.title or "Home", page)
 
     def route(
         self,

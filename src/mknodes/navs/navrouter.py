@@ -63,7 +63,7 @@ class NavRouter:
                     node.created_by = fn
                 elif isinstance(node, mknav.MkNav) and node.index_page is not None:
                     node.index_page.created_by = fn
-                self._nav.nav[path] = node
+                self._nav.nav.add(path, node)
 
             self._nav.nav.add_pending(register)
             return fn
@@ -107,7 +107,7 @@ class NavRouter:
                 final.parent = self._nav
                 if final.index_page is not None:
                     final.index_page.created_by = fn
-                self._nav.nav[path] = final
+                self._nav.nav.add(path, final)
 
             self._nav.nav.add_pending(register)
             return fn
@@ -153,7 +153,7 @@ class NavRouter:
                 final = result if isinstance(result, mkpage.MkPage) else node
                 final.parent = self._nav
                 final.created_by = fn
-                self._nav.nav[path or self._nav.title or "Home"] = final
+                self._nav.nav.add(path or self._nav.title or "Home", final)
 
             self._nav.nav.add_pending(register)
             return fn
@@ -162,7 +162,7 @@ class NavRouter:
 
     def link(self, *path: str, url: str, title: str) -> None:
         link = mklink.MkLink(url, title)
-        self._nav[path] = link
+        self._nav.nav.add(path, link)
 
 
 if __name__ == "__main__":

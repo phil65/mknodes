@@ -606,10 +606,8 @@ class MkNode:
         """Return a tuple containing all section names."""
         import mknodes as mk
 
-        parts = [nav.title for nav in self.parent_navs if nav.title]
-        if isinstance(self, mk.MkNav) and self.title:
-            parts.append(self.title)
-        return tuple(parts)
+        navs = [*self.parent_navs, *([self] if isinstance(self, mk.MkNav) else [])]
+        return tuple(name for nav in navs if (name := nav._folder or nav.title))
 
     @property
     def files(self) -> dict[str, str | bytes]:

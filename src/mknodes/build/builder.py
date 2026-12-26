@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from mknodes import inputs, rendering
 from mknodes.build import fencecheck, pagetemplates
-from mknodes.build.output import BuildOutput, NavItem, Script, SiteMetadata, nav_from_dict
+from mknodes.build.output import BuildOutput, NavItem, Script, SiteMetadata
 from mknodes.jinja import rendercache
 from mknodes.mdlib import mdconverter
 from mknodes.utils import coroutines, diagnostics, icons, log, resources
@@ -73,6 +73,57 @@ def _is_included(page: mk.MkPage) -> bool:
     return page.resolved_metadata.inclusion_level is not False
 
 
+def _rename_sections(nodes: Iterable[mk.MkNode]) -> bool:
+    """Give sections with the folder of another one a new one if both have an index page.
+
+    Other pages with the same path get renamed (see `_rename_duplicates`), index pages
+    need their name.
+
+    Returns:
+        Whether sections were renamed.
+    """
+    import mknodes as mk
+
+    unique = list({id(node): node for node in nodes}.values())
+    folders = {"/".join(nav.resolved_parts) for nav in unique if isinstance(nav, mk.MkNav)}
+    owners: dict[str, mk.MkPage] = {}
+    renamed = False
+    for page in unique:
+        if not isinstance(page, mk.MkPage) or not _is_included(page):
+            continue
+        nav = page.parent
+        if not page.is_index() or page._is_homepage or not isinstance(nav, mk.MkNav):
+            continue
+        path = page.resolved_file_path
+        other = owners.setdefault(path, page)
+        if other is page:
+            continue
+        if other.parent is nav:  # a second index page of the section: a regular page
+            page._is_index = False
+            if not page.metadata.title and not page._path:
+                page.path = "index"
+        elif nav.parent is None:
+            continue
+        else:
+            title = nav.title or "section"
+            nav._folder = f"{title}_1"
+            i = 1
+            while "/".join(nav.resolved_parts) in folders:
+                i += 1
+                nav._folder = f"{title}_{i}"
+            folders.add("/".join(nav.resolved_parts))
+            owners[page.resolved_file_path] = page
+        msg = "Pages %r and %r have the same path %s, renaming the second one to %s"
+        logger.warning(msg, other.title, page.title, path, page.resolved_file_path)
+        renamed = True
+    return renamed
+
+
+def _set_file_name(page: mk.MkPage, stem: str) -> None:
+    page.path = stem
+    page._file_name = f"{stem}.md"  # as it is, whatever file names titles get
+
+
 def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
     """Give pages with the path of another page a new one (`intro.md` -> `intro_1.md`).
 
@@ -85,11 +136,15 @@ def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
 
     unique = {id(node): node for node in nodes if isinstance(node, mk.MkPage)}
     pages = [page for page in unique.values() if _is_included(page)]
+    renamed = False
+    for page in pages:
+        if page.path == ".md":  # no title, or nothing of it can be used in a file name
+            _set_file_name(page, "page")
+            renamed = True
     fixed = {id(page) for page in pages if page.is_index() or page._is_homepage}
     taken: dict[str, mk.MkPage] = {}
     for page in sorted(pages, key=lambda page: id(page) not in fixed):
         taken.setdefault(page.resolved_file_path, page)
-    renamed = False
     for page in pages:
         path = page.resolved_file_path
         if taken[path] is page or id(page) in fixed:
@@ -97,7 +152,7 @@ def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
         stem = page.path.removesuffix(".md")
         old_path = page._path
         for i in range(1, len(pages) + 1):
-            page.path = f"{stem}_{i}"
+            _set_file_name(page, f"{stem}_{i}")
             if page.resolved_file_path not in taken:
                 break
         else:  # a page class with a fixed path
@@ -250,7 +305,8 @@ class DocBuilder:
                 return [*theme_nodes, *root.iter_nodes()]
 
         all_nodes = inputs.run_passes(walk)
-        if _rename_duplicates(node for _, node in all_nodes):
+        nodes = [node for _, node in all_nodes]
+        if _rename_sections(nodes) | _rename_duplicates(nodes):
             # Templates rendered by the walk can contain links to the renamed pages.
             rendercache.invalidate_all()
             all_nodes = inputs.run_passes(walk)
@@ -309,7 +365,7 @@ class DocBuilder:
         if theme:
             templates += list(theme.templates)
         inputs.run_passes(lambda: self._add_templates(output, [t for t in templates if t]))
-        output.nav = nav_from_dict(root.nav.to_nav_dict())
+        output.nav = root.nav.to_nav_items()
         hidden = {pathlib.PurePath(page.resolved_file_path).as_posix() for page in excluded}
         if hidden := hidden - output.pages.keys():
             output.nav = _without_targets(output.nav, hidden)
