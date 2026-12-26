@@ -44,6 +44,12 @@ def quote_path(path: str) -> str:
     return re.sub(r"[\s%?#()<>\"\\]", lambda m: urllib.parse.quote(m[0]), path)
 
 
+def quote_target(target: str) -> str:
+    """Encode the target of a menu entry: the path of a page, optionally with an anchor."""
+    path, extension, anchor = target.partition(".md#")
+    return f"{quote_path(path)}{extension}{anchor}"
+
+
 def _mask_code(markdown: str) -> str:
     """Return a text of the same length without code blocks / inline code."""
     from mknodes.build import refcheck

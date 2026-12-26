@@ -6,7 +6,7 @@ import posixpath
 from typing import TYPE_CHECKING, Any
 
 from mknodes.utils import buildtime
-from mknodes.utils.linkreplacer import quote_path
+from mknodes.utils.linkreplacer import quote_target
 from mknodes.utils.resources import Resources
 
 
@@ -163,4 +163,4 @@ def is_external(target: str) -> bool:
 
 def _link(target: str) -> str:
     """Return a link target usable in Markdown (encoded, posix separators)."""
-    return target if is_external(target) else quote_path(posixpath.normpath(target))
+    return target if is_external(target) else quote_target(posixpath.normpath(target))

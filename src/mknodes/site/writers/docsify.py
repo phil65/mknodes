@@ -19,7 +19,7 @@ from mknodes.build.output import is_external
 from mknodes.site.writers.base import GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
-from mknodes.utils.linkreplacer import quote_path
+from mknodes.utils.linkreplacer import quote_target
 
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ PRISM_LANGUAGES = ("python", "bash", "toml", "yaml", "json", "diff", "markdown",
 def _link(target: str) -> str:
     if is_external(target):
         return target
-    return "/" + quote_path(target)  # absolute: the sidebar is used on every page
+    return "/" + quote_target(target)  # absolute: the sidebar is used on every page
 
 
 def nav_to_sidebar(items: list[NavItem], level: int = 0) -> str:

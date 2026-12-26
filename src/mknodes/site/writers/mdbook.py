@@ -13,6 +13,7 @@ a configured `[preprocessor.admonish]` switches admonitions to the
 """
 
 import os
+import re
 import shutil
 from typing import TYPE_CHECKING, Any
 import urllib.parse
@@ -22,7 +23,6 @@ import tomli_w
 from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
-from mknodes.utils.linkreplacer import quote_path
 
 
 if TYPE_CHECKING:
@@ -52,7 +52,8 @@ def _escape(title: str) -> str:
 
 
 def _link(target: str) -> str:
-    return quote_path(target)
+    """Return a link target for mdBook, which reads it as a file path (it only decodes `%20`)."""
+    return re.sub(r"([\\<>()&])", r"\\\1", target).replace(" ", "%20")
 
 
 def _is_index(target: str | None) -> bool:

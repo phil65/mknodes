@@ -188,8 +188,28 @@ def test_nav_links_quote_markdown_path_characters():
     nav = [NavItem("Target", "C# (x)/target.md")]
 
     assert nav_to_markdown(nav) == "- [Target](C%23%20%28x%29/target.md)"
-    assert nav_to_summary(nav) == "# Summary\n\n- [Target](C%23%20%28x%29/target.md)\n"
+    # mdBook reads the target as a file path, it doesn't decode `%23`
+    assert nav_to_summary(nav) == "# Summary\n\n- [Target](C#%20\\(x\\)/target.md)\n"
     assert nav_to_sidebar(nav) == "- [Target](/C%23%20%28x%29/target.md)\n"
+
+
+def test_nav_links_keep_anchors():
+    nav = [NavItem("Target", "C# (x)/target.md#a-section")]
+
+    assert nav_to_markdown(nav) == "- [Target](C%23%20%28x%29/target.md#a-section)"
+    assert nav_to_sidebar(nav) == "- [Target](/C%23%20%28x%29/target.md#a-section)\n"
+
+
+@pytest.mark.skipif(not HAS_MDBOOK, reason="needs the mdbook binary")
+@pytest.mark.parametrize("path", ["C# (x)/a.md", "un(balanced.md", "100% & more.md"])
+def test_mdbook_finds_pages_with_special_characters(path: str, tmp_path: pathlib.Path):
+    page = tmp_path / "src" / path
+    page.parent.mkdir(parents=True)
+    page.write_text("# A")
+    (tmp_path / "src" / "SUMMARY.md").write_text(nav_to_summary([NavItem("A", path)]))
+    (tmp_path / "book.toml").write_text("[build]\ncreate-missing = false\n")
+    subprocess.run(["mdbook", "build", str(tmp_path)], check=True)
+    assert (tmp_path / "book" / path).with_suffix(".html").exists()
 
 
 @pytest.mark.parametrize("flavor", ["github", "mdbook"])
