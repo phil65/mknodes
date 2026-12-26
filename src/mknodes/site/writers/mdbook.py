@@ -20,6 +20,7 @@ import urllib.parse
 
 import tomli_w
 
+from mknodes.build.output import is_external
 from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
@@ -57,7 +58,9 @@ def _link(target: str) -> str:
 
 
 def _is_index(target: str | None) -> bool:
-    return target is not None and target.rsplit("/", 1)[-1] in INDEX_NAMES
+    if target is None or is_external(target):
+        return False
+    return target.rsplit("/", 1)[-1] in INDEX_NAMES
 
 
 class SummaryWriter:
@@ -98,8 +101,8 @@ class SummaryWriter:
                 if not first.is_section and _is_index(first.target):
                     target = first.target
                     children.pop(0)
-            if target and not target.endswith(".md"):
-                self.skipped.append(target)  # mdBook chapters must be Markdown files
+            if target and (is_external(target) or not target.endswith(".md")):
+                self.skipped.append(target)  # mdBook chapters must be Markdown files of the book
                 continue
             if target and target in self.seen:
                 self.skipped.append(target)  # mdBook allows a file only once

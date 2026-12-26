@@ -184,6 +184,17 @@ def test_nav_to_summary():
     )
 
 
+def test_mdbook_leaves_out_external_markdown_files():
+    nav = [
+        NavItem("Web", "https://example.com/index.md"),
+        NavItem("Changes", "https://example.com/CHANGELOG.md"),
+        NavItem(
+            "Docs", children=[NavItem("Web", "https://example.com/index.md"), NavItem("A", "a.md")]
+        ),
+    ]
+    assert nav_to_summary(nav) == "# Summary\n\n- [Docs]()\n    - [A](a.md)\n"
+
+
 def test_nav_links_quote_markdown_path_characters():
     nav = [NavItem("Target", "C# (x)/target.md")]
 
