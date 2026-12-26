@@ -3,8 +3,10 @@ import pathlib
 import pytest
 
 import mknodes as mk
+from mknodes import jinja
 from mknodes.basenodes.mknode import IllegalArgumentError
 from mknodes.build import DocBuilder
+from mknodes.navs import folderpages
 from mknodes.navs.navparser import parse_new_style_nav
 
 
@@ -297,6 +299,22 @@ def test_folder_links_to_renamed_pages(tmp_path: pathlib.Path):
     pages = DocBuilder().build(nav).pages
     assert pages["a_b.md"].endswith("first [x](./a_b_1.md)")
     assert pages["a_b_1.md"].endswith("second [x](./a_b.md)")
+
+
+def test_node_for_file_contents_is_internal():
+    assert "MkFileText" not in jinja.get_nodes()
+    assert issubclass(folderpages.MkFileText, mk.MkText)
+
+
+def test_module_with_subpackages(tmp_path: pathlib.Path):
+    for name in ("sub/deeper/b.py", "data/data.md", "a.py"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(f"# {name}", "utf-8")
+    nav = mk.MkNav()
+    nav.parse.module(tmp_path)
+    output = DocBuilder().build(nav)
+    assert output.pages.keys() == {"a.py.md", "sub/deeper/b.py.md"}
+    assert "# sub/deeper/b.py" in output.pages["sub/deeper/b.py.md"]
 
 
 def test_sections_without_pages_are_not_in_the_menu():

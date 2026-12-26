@@ -416,9 +416,10 @@ class NavParser:
             is_hidden = path.name.startswith(("_", "."))
             if recursive and path.is_dir() and not is_hidden and any(path.iterdir()):
                 subnav = mknav.MkNav(path.name)
-                subnav.parse.folder(folder=path, **kwargs)
-                self._nav += subnav
-                logger.debug("Loaded subnav from from %s", path)
+                subnav.parse.module(path, **kwargs)
+                if subnav.nav:
+                    self._nav += subnav
+                    logger.debug("Loaded subnav from from %s", path)
             elif path.suffix in {".py"}:
                 page = mkpage.MkPage(path=path.name, title=path.name, **kwargs)
                 content = path.read_text(encoding="utf-8")
