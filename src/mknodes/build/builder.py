@@ -311,7 +311,11 @@ class DocBuilder:
             rendercache.invalidate_all()
             all_nodes = inputs.run_passes(walk)
         for _, node in all_nodes:
-            files |= node.files
+            for path, content in node.files.items():
+                if files.get(path, content) != content:
+                    msg = f"A file of {type(node).__name__} replaces another one with this path"
+                    diagnostics.report("file", msg, page=path)
+                files[path] = content
             match node:
                 case mk.MkPage() as page if _is_included(page):
                     pages.append(page)

@@ -99,6 +99,8 @@ class MkNode:
         self.indent = indent
         self.shift_header_levels = shift_header_levels
         self._files: dict[str, str | bytes] = {}
+        # For the root of a tree: path -> hash of the image which has it (`MkBinaryImage`)
+        self._image_names: dict[str, str] = {}
         self.mods = ModManager()
         self._ctx = context
         self._node_name = name
@@ -389,7 +391,7 @@ class MkNode:
             return False
         dct_1 = self.__dict__.copy()
         dct_2 = other.__dict__.copy()
-        for attr in ["_parent", "env"]:  # , "_annotations"]
+        for attr in ["_parent", "env", "_image_names"]:  # , "_annotations"]
             if attr in dct_1:
                 dct_1.pop(attr)
             if attr in dct_2:
