@@ -24,6 +24,12 @@ def get_repo(
     return registry.get_repo(repo_url, clone_depth=clone_depth)
 
 
+def is_clone(path: str | os.PathLike[str]) -> bool:
+    """Whether a folder is the clone of a remote repository made by the registry."""
+    folder = os.path.realpath(path)
+    return any(os.path.realpath(i) == folder for i in _temp_dirs)
+
+
 class RepoRegistry(MutableMapping[str, gitrepository.GitRepository], metaclass=ABCMeta):
     """Registry for Git repositories.
 

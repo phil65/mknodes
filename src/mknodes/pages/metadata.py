@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 import yaml
 import yamling
 
-from mknodes.utils import log
+from mknodes.utils import log, yamlhelpers
 
 
 if TYPE_CHECKING:
@@ -236,8 +236,8 @@ def _load_header(content: str) -> dict[str, Any] | None:
         return None
     if not isinstance(node, yaml.MappingNode):
         return None
-    # Page text is data: a safe load, `!!python/...` tags must not run code.
-    data = yamling.load_yaml(content, mode="safe")
+    # Page text is data: no tags for Python objects, files and environment variables.
+    data = yaml.load(content, Loader=yamlhelpers.PlainLoader)
     dct = {str(k): v for k, v in data.items()}
     title = dct.get("title")
     if isinstance(title, list | dict):

@@ -155,6 +155,8 @@ dependencies and must not be imported by library code (`MkPluginFlow` was remove
 - `mdext/`: Python-Markdown extensions (`/// mknodes` blocks, `execute_ext` for
   `python exec="true"` blocks, `codeinclude`); `- mknodes.mdext` in mkdocs.yml. See `mdext/README.md`.
 - `data/`: static data (admonition types, badges, build systems, tools, task runners, ...).
+- `utils/yamlhelpers.py`: loaders for YAML that isn't the user's own (clones, URLs, page headers,
+  template input): never pass such text to yamling without them, its safe mode has `!include` / `!ENV`.
 - `utils/`: helpers (`resources.py` resource model, `icons.py`, `classhelpers.py`,
   `linkreplacer.py`, `log.py`, ...). `resources/`: bundled CSS/JS/inventory files.
 - `manual/`: the project's own documentation, written with mknodes. Entry point

@@ -95,7 +95,9 @@ class FolderInfo:
         self.mkdocs_config = mkdocsconfigfile.MkDocsConfigFile()
         if (mk_path := self.path / "mkdocs.yml").exists():
             with contextlib.suppress(yamling.YAMLError):
-                self.mkdocs_config = mkdocsconfigfile.MkDocsConfigFile(mk_path)
+                self.mkdocs_config = mkdocsconfigfile.MkDocsConfigFile(
+                    mk_path, yaml_mode="safe" if reporegistry.is_clone(self.path) else "full"
+                )
         self._temp_directory = None
 
     def __fspath__(self):

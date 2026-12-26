@@ -1,8 +1,11 @@
 """Tests for MkCommandOutput escaping, argument quoting, and cwd handling."""
 
 import html
+from html.parser import HTMLParser
 import sys
 from typing import TYPE_CHECKING
+
+import pytest
 
 import mknodes as mk
 from mknodes.info import contexts
@@ -64,3 +67,19 @@ def test_check_output_filter_preserves_quoting_and_cwd(tmp_path: pathlib.Path):
         },
     )
     assert node.to_markdown().strip() == "filter cwd (ok)"
+
+
+@pytest.mark.parametrize("flavor", ["material", "github", "mdbook", "myst"])
+@pytest.mark.parametrize("call", ["prog\n\n# x", ["prog\n\n#", "x"]])
+def test_output_with_blank_lines_is_no_markdown(
+    monkeypatch: pytest.MonkeyPatch, flavor: str, call: str | list[str]
+):
+    pytest.importorskip("mkconvert")
+    pytest.importorskip("markdown_it")
+    output = "usage:\n\n# Title [link](javascript:x)\n\n    code\n\n* item"
+    monkeypatch.setattr(mk.MkCommandOutput, "output", output)
+    texts: list[str] = []
+    parser = HTMLParser()
+    parser.handle_data = texts.append  # ty: ignore[invalid-assignment]
+    parser.feed(mk.MkCommandOutput.with_context(call).to_html(flavor=flavor))
+    assert [text for text in texts if text.strip()] == ["prog\n\n# x", output]
