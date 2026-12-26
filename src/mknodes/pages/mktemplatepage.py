@@ -43,6 +43,11 @@ class MkTemplatePage(TemplateRenderMixin, mkpage.MkPage):
             variables=self.extra_variables,
         )
 
+    def __bool__(self) -> bool:
+        """A page isn't empty if its template gives text, nodes are not needed for that."""
+        result = self.get_render_result()
+        return bool(result.children or result.markdown.strip())
+
     def get_items(self):
         return self.get_render_result().children
 
