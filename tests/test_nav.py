@@ -290,6 +290,23 @@ def test_folder_with_links_between_the_files(tmp_path: pathlib.Path):
     assert [item.title for item in section] == ["Docs", "getting_started", "sub-dir"]  # no `images`
 
 
+def test_folder_with_a_link_through_a_symlink(tmp_path: pathlib.Path):
+    """The path leaves the folder, a symlink leads back into it."""
+    folder = tmp_path / "content"
+    folder.mkdir()
+    (folder / "logo.png").write_text("png", "utf-8")
+    (folder / "index.md").write_text("![x](../alias/logo.png)", "utf-8")
+    try:
+        (tmp_path / "alias").symlink_to(folder, target_is_directory=True)
+    except OSError:
+        pytest.skip("no permission to create symlinks")
+    nav = mk.MkNav()
+    nav.parse.folder(folder)
+    output = DocBuilder().build(nav)
+    assert output.pages["index.md"].endswith("![x](../alias/logo.png)")
+    assert not output.assets
+
+
 def test_folder_links_to_renamed_pages(tmp_path: pathlib.Path):
     """`a-b.md` and `a_b.md` give the same path."""
     (tmp_path / "a-b.md").write_text("first [x](a_b.md)", "utf-8")

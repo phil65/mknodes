@@ -43,6 +43,9 @@ class SourceFolder:
                 return self._pages[name]
         if not path.is_file() or path.suffix in PAGE_SUFFIXES:
             return None
+        # (both: `../alias/img.png` can lead back into the folder through a symlink)
+        if not path.is_relative_to(self.path):
+            return None
         if not path.resolve().is_relative_to(self.path.resolve()):
             return None
         is_hidden = any(part.startswith(".") for part in path.relative_to(self.path).parts)
