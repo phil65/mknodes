@@ -1,6 +1,7 @@
 """The `nav` of the site config and hand-written pages with mdBook, Sphinx and Docsify."""
 
 import importlib.util
+import re
 import shutil
 import subprocess
 from typing import TYPE_CHECKING
@@ -144,3 +145,33 @@ def test_warning_for_unused_files(
     assert "Not using the hand-written" in caplog.text
     assert (project / "docs" / name).read_text("utf-8") == "mine"
     assert _write(project, engine).folder.changed == []
+
+
+def test_sphinx_copies_files_used_in_html(project: pathlib.Path):
+    """Images are `<picture>` elements: Sphinx doesn't look for files in HTML code."""
+    _write_doc(project, "img/light.png", "light")
+    _write_doc(project, "img/dark.png", "dark")
+    _write_doc(project, "lost.html", "not the page")
+    (project / "pyproject.toml").write_text(
+        '[tool.mknodes.sphinx]\nhtml_extra_path = ["../more"]\n', "utf-8"
+    )
+    (project / "more").mkdir()
+    (project / "more" / "more.txt").write_text("more", "utf-8")
+    nav = mk.MkNav()
+    page = nav.add_nav("img").add_page("Page")
+    page += mk.MkImage("light.png", path_dark_mode="dark.png", caption="caption")
+    page += mk.MkBinaryImage(b"binary", "binary.png")
+    writer = get_writer("sphinx")(GeneratorSettings.load(project))
+    writer.write(DocBuilder(flavor=writer.resolved_flavor).build(nav))
+    assert "html_extra_path = ['_extra', '../more']" in (project / "sphinx" / "conf.py").read_text()
+    _build_sphinx(writer)
+    site = project / "site"
+    if site.exists():
+        html = (site / "img" / "page.html").read_text("utf-8")
+        used = re.findall(r'(?:src|srcset)="([^"/]+\.png)"', html)
+        assert {"light.png", "dark.png", "binary.png"} <= set(used)
+        for name, content in [("light", b"light"), ("dark", b"dark"), ("binary", b"binary")]:
+            assert (site / "img" / f"{name}.png").read_bytes() == content
+        assert (site / "files" / "data.pdf").read_text() == "pdf"
+        assert (site / "more.txt").read_text() == "more"
+        assert "not the page" not in (site / "lost.html").read_text("utf-8")

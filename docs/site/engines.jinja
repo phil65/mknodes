@@ -84,6 +84,9 @@ gets one hidden toctree per top-level section (the section title as caption), se
 index pages the toctree of their section (hand-written ones as well, in the copy of the
 page); sections without index page get a generated page (`_sections/`). A page may be in only one toctree, so duplicates are left out.
 
+Images, downloads and other files are in the source folder twice: next to the pages, and in
+`_extra/` (`html_extra_path`), from where Sphinx copies them to the same place of the website.
+
 `conf.py` comes from the `sphinx` setting: `theme` (default `furo`), `extensions` (added
 to `myst_parser` / `sphinx_design`); any other key becomes a `conf.py` variable:
 

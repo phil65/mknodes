@@ -37,6 +37,7 @@ DEFAULT_SITE_DIR = "site"
 CONFIG_FILE = "conf.py"
 ROOT_DOC = "index.md"
 STATIC_DIR = "_static"
+EXTRA_DIR = "_extra"
 SECTIONS_DIR = "_sections"
 DEFAULT_THEME = "furo"
 EXTENSIONS = ["myst_parser", "sphinx_design"]
@@ -213,6 +214,7 @@ class SphinxWriter(Writer):
 
     name = "sphinx"
     flavor = "myst"
+    _has_extra_files = False
 
     @property
     def source_dir(self) -> pathlib.Path:
@@ -259,7 +261,15 @@ class SphinxWriter(Writer):
         static = {
             f"{STATIC_DIR}/{path}": output.assets[path] for path in self._static_files(output)
         }
-        folder.check([*files, *static, *docs, CONFIG_FILE])
+        contents: dict[str, str | bytes | pathlib.Path] = {**output.assets, **docs}
+        extra = {
+            f"{EXTRA_DIR}/{path}": content
+            for path, content in contents.items()
+            if self._is_extra_file(path, {*files, *sources})
+            and f"{STATIC_DIR}/{path}" not in static
+        }
+        self._has_extra_files = bool(extra)
+        folder.check([*files, *static, *extra, *docs, CONFIG_FILE])
         self._warn_unused(docs, CONFIG_FILE)
         skip = {*changed, CONFIG_FILE}
         self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS, skip=skip)
@@ -268,6 +278,8 @@ class SphinxWriter(Writer):
                 folder.write(path, content)
         for path, content in static.items():
             folder.write(path, content)
+        for path, file in extra.items():
+            folder.write(path, file if isinstance(file, str | bytes) else file.read_bytes())
         folder.write(CONFIG_FILE, self.render_config(output))
         removed = folder.finish()
         if output.templates:
@@ -281,6 +293,17 @@ class SphinxWriter(Writer):
         )
         self.folder = folder
         return source_dir / CONFIG_FILE
+
+    @staticmethod
+    def _is_extra_file(path: str, pages: set[str]) -> bool:
+        """Return whether a file is part of the website as it is (images, downloads, ...).
+
+        Sphinx only copies the files it finds in Markdown links and images, not the ones
+        used in HTML code, like the images of the pages (`<picture>`).
+        """
+        stem, _, suffix = path.rpartition(".")
+        is_page = suffix == "html" and any(f"{stem}{i}" in pages for i in SOURCE_SUFFIXES)
+        return not path.endswith(SOURCE_SUFFIXES) and path != CONFIG_FILE and not is_page
 
     def _static_files(self, output: BuildOutput) -> list[str]:
         paths = [*output.extra_css, *(s.path for s in output.extra_javascript)]
@@ -322,13 +345,17 @@ class SphinxWriter(Writer):
                 s.path for s in output.extra_javascript if s.path in static or "://" in s.path
             ],
         }
+        if self._has_extra_files:
+            config["html_extra_path"] = [EXTRA_DIR]
         if site_url := src.get("site_url"):
             config["html_baseurl"] = site_url
         repo_url = src.get("repo_url") or meta.repo_url
         if repo_url and self.theme == "furo":
             config["html_theme_options"] = {"source_repository": repo_url}
         for key, value in extra.items():
-            if key not in {"theme", "extensions"}:
+            if key == "html_extra_path":
+                config[key] = [*config.get(key, []), *value]
+            elif key not in {"theme", "extensions"}:
                 config[key] = value
         return config
 
