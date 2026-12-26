@@ -303,14 +303,29 @@ def get_members(obj: object, predicate: Callable[[Any], Any] | None = None):
     generics such as `RootModel[Foo]` in the module namespace of the module
     that parametrizes them (with that module as `__module__`), so they would
     otherwise look like classes defined there.
+    Members of a module which can't be loaded are skipped, too: with a lazy `__getattr__`,
+    reading them imports other modules (which may need an optional dependency).
 
     Args:
         obj: Object to get members for
         predicate: Optional predicate for the members
     """
-    return [
-        (name, member) for name, member in inspect.getmembers(obj, predicate) if name.isidentifier()
-    ]
+    if isinstance(obj, types.ModuleType):
+        members = _get_module_members(obj)
+        found = [i for i in members if predicate is None or predicate(i[1])]
+    else:
+        found = inspect.getmembers(obj, predicate)
+    return [(name, member) for name, member in found if name.isidentifier()]
+
+
+def _get_module_members(module: types.ModuleType) -> Iterator[tuple[str, Any]]:
+    for name in sorted(dir(module)):
+        try:
+            member = getattr(module, name)
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            logger.debug("Skipping %s.%s: %r", module.__name__, name, e)
+            continue
+        yield name, member
 
 
 @functools.cache

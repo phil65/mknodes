@@ -130,3 +130,31 @@ def test_command_which_exits_when_imported(make_project: MakeProject, package: s
     entry_point = metadata.EntryPoint("demo", f"{package}.cli:app", "console_scripts")
     entry_points = mock.Mock(get_group=lambda _group: [entry_point])
     assert packageinfo.load_command(entry_points) is None
+
+
+LAZY_INIT = """
+from PKG.core import Foo
+
+__all__ = ["Foo", "Plotter", "Script"]
+
+def __getattr__(name):
+    if name == "Plotter":
+        from PKG.plot import Plotter
+        return Plotter
+    if name == "Script":
+        from PKG.script import Script
+        return Script
+    raise AttributeError(name)
+
+def __dir__():
+    return __all__
+"""
+
+
+def test_lazy_exports_which_cannot_be_loaded(make_project: MakeProject):
+    plot = "import not_installed_dependency\nclass Plotter: pass\n"
+    core = "class Foo: pass\n"
+    project = make_project(__init__=LAZY_INIT, core=core, plot=plot, script=SCRIPT)
+    output = generate_output(GeneratorSettings.load(project))
+    assert "API/core/Foo.md" in output.pages
+    assert "Foo" in output.pages["API/index.md"]
