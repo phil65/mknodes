@@ -104,20 +104,10 @@ def from_list(
     for item in ls:
         match item:
             case dict():
-                name, val = next(iter(item.items()))
-                match val:
-                    case dict():
-                        logger.debug("Adding nav %r", name)
-                        from_dict(val, nav.add_nav(name), base_path=base_path)
-                    case str():
-                        path = urljoin(base_path, val)
-                        nav += str2node(path=path, name=name, parent=nav)
-                    case list():
-                        logger.debug("Adding nav %r", name)
-                        if helpers.is_url(name):
-                            path = parse.urlsplit(name).path
-                            name = pathlib.Path(path).name
-                        from_list(val, nav.add_nav(name), base_path=base_path)
+                for name, val in item.items():
+                    if isinstance(val, list) and helpers.is_url(name):
+                        name = pathlib.Path(parse.urlsplit(name).path).name
+                    from_dict({name: val}, nav, base_path=base_path)
             case str():
                 path = urljoin(base_path, item)
                 page = mkpage.MkPage.from_file(path)
@@ -472,12 +462,11 @@ def parse_new_style_nav(root_nav: mk.MkNav, items: list[dict[str, Any]] | dict[s
                     page = root_nav.add_page(title, is_index=is_index, is_homepage=is_homepage)
                     page += instance
         else:
-            name, items = next(iter(item.items()))
-            if isinstance(items, str):
-                root_nav += mk.MkPage.from_file(items, title=name)
-            else:
-                nav = root_nav.add_nav(name)
-                parse_new_style_nav(nav, items)
+            for name, value in item.items():
+                if isinstance(value, str):
+                    root_nav += mk.MkPage.from_file(value, title=name)
+                else:
+                    parse_new_style_nav(root_nav.add_nav(name), value)
 
 
 if __name__ == "__main__":

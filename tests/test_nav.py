@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+import pathlib
 
 import pytest
 
@@ -6,10 +6,6 @@ import mknodes as mk
 from mknodes.basenodes.mknode import IllegalArgumentError
 from mknodes.build import DocBuilder
 from mknodes.navs.navparser import parse_new_style_nav
-
-
-if TYPE_CHECKING:
-    import pathlib
 
 
 TREE_NUM_PAGES = 5
@@ -201,6 +197,26 @@ def test_pages_setting_passes_items_to_other_nodes():
     assert "* one\n  * two" in page.to_markdown()
     with pytest.raises(IllegalArgumentError, match="items"):
         parse_new_style_nav(nav, [{"type": "MkText", "title": "Text", "text": "a", "items": ["b"]}])
+
+
+@pytest.mark.parametrize("as_list", [False, True])
+def test_pages_setting_with_several_entries_in_a_table(tmp_path: pathlib.Path, as_list: bool):
+    """`[tool.mknodes.pages]` with `Start = "start.md"`, `Guide = "guide.md"`."""
+    names = ("start", "guide", "a", "b")
+    files = {name: str(tmp_path / f"{name}.md") for name in names}
+    for path in files.values():
+        pathlib.Path(path).write_text("text", "utf-8")
+    sub = {"A": files["a"], "B": files["b"]}
+    pages = {"Start": files["start"], "Sub": [sub] if as_list else sub, "Guide": files["guide"]}
+    expected = ["start.md", "Sub/a.md", "Sub/b.md", "guide.md"]
+    nav = mk.MkNav()
+    parse_new_style_nav(nav, [pages] if as_list else pages)
+    output = DocBuilder().build(nav)
+    assert [t for item in output.nav for t in item.iter_targets()] == expected
+    nav = mk.MkNav()
+    nav.parse.json([pages] if as_list else pages)
+    output = DocBuilder().build(nav)
+    assert [t for item in output.nav for t in item.iter_targets()] == expected
 
 
 if __name__ == "__main__":
