@@ -1,5 +1,6 @@
 """Regression tests for the Markdown extensions (`/// mknodes`, `python exec`, codeinclude)."""
 
+import re
 from typing import TYPE_CHECKING
 
 import markdown
@@ -9,6 +10,8 @@ from mknodes.mdext import execute_ext, makeCodeIncludeExtension
 
 if TYPE_CHECKING:
     import pathlib
+
+    import pytest
 
 
 def _exec_markdown() -> markdown.Markdown:
@@ -88,3 +91,78 @@ def test_codeinclude_keeps_indentation(tmp_path: pathlib.Path):
     html = md.convert('!!! note\n\n    @@@codeinclude "a.py"\n')
     admonition = html.split('<div class="admonition note">')[1]
     assert -1 < admonition.find("<pre") < admonition.find("</div>")
+
+
+def _convert_block(text: str) -> str:
+    extensions = ["pymdownx.superfences", "toc", "mknodes.mdext"]
+    md = markdown.Markdown(extensions=extensions)
+    return md.convert(f"/// mknodes\n{text}\n///\n") + md.toc  # ty: ignore[unresolved-attribute]
+
+
+def test_mknodes_block_with_svg():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+    html = _convert_block(f'a {svg}<use xlink:href="#a"></use></svg> b')
+    assert '<p>a <svg><use xlink:href="#a"></use></svg> b</p>' in html
+
+
+def test_mknodes_block_with_html_which_is_no_xml():
+    html = _convert_block('a<br>`*x*`\n\n```python\ns = "**b**"\n```')
+    assert "<p>a<br><code>*x*</code></p>" in html
+    assert "**b**" in html
+
+
+def test_mknodes_block_does_not_format_code_twice():
+    html = _convert_block('## The *head*\n\n`a_*x*_` *b*\n\n```python\ns = "**b** [a](b)"\n```')
+    assert "<code>a_*x*_</code> <em>b</em>" in html
+    assert "**b** [a](b)" in html
+    assert '<a href="#the-head">The head</a>' in html
+
+
+TABS_PAGE = """
+=== "A"
+
+    native 1
+
+=== "B"
+
+    native 2
+
+/// mknodes
+{{ mk.MkTabbed({"C": "text", "D": "text"}) }}
+///
+
+/// mknodes
+{{ mk.MkTabbed({"C": "text", "D": "text"}) }}
+///
+
+```python exec="true" source="tabbed-left"
+print("x")
+```
+
+```python exec="true" source="tabbed-left"
+print("y")
+```
+"""
+
+
+def test_tab_sets_of_blocks_are_independent(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Radio buttons with the same name are one group: all other tab sets are blank."""
+    monkeypatch.chdir(tmp_path)  # (no mkdocs.yml: default extensions for the blocks)
+    md = markdown.Markdown(
+        extensions=["pymdownx.superfences", "pymdownx.tabbed", "mknodes.mdext"],
+        extension_configs={
+            "pymdownx.tabbed": {"alternate_style": True},
+            "pymdownx.superfences": {"custom_fences": execute_ext.get_custom_fences()},
+        },
+    )
+    html = md.convert(TABS_PAGE)
+    inputs = re.findall(r"<input [^>]*>", html)
+    names = [re.search(r'name="([^"]+)"', i)[1] for i in inputs]
+    ids = [re.search(r'id="([^"]+)"', i)[1] for i in inputs]
+    assert len(set(names)) == 5  # noqa: PLR2004
+    assert len(set(ids)) == len(ids) == 10  # noqa: PLR2004
+    assert re.findall(r'<label for="([^"]+)"', html) == ids
+    assert [name for name in names if name == "__tabbed_1"] == ["__tabbed_1"] * 2  # native tabs
+    assert md.reset().convert(TABS_PAGE) == html  # the same in every build

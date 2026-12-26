@@ -9,6 +9,20 @@ from mknodes.utils import log, resources
 
 logger = log.get_logger(__name__)
 
+# Templates and folders of Material / Zensical. A page template with such a path would
+# replace the one of the theme, for `main.html` with one that extends itself.
+THEME_FILES = {
+    "404.html",
+    "assets",
+    "base.html",
+    "blog-post.html",
+    "blog.html",
+    "fragments",
+    "main.html",
+    "partials",
+    "redirect.html",
+}
+
 
 def create_page_info(page: mk.MkPage, req: resources.Resources) -> mk.MkAdmonition:
     """Create a collapsed admonition box showing some page-related data.
@@ -36,21 +50,33 @@ def create_page_info(page: mk.MkPage, req: resources.Resources) -> mk.MkAdmoniti
     return adm
 
 
+def _html_path(node: mk.MkPage | mk.MkNav) -> str:
+    """Return the path for the template of a page / nav (never the one of a theme file)."""
+    path = pathlib.PurePath(node.resolved_file_path).with_suffix(".html")
+    if path.parts[0].lower() in THEME_FILES:
+        path = pathlib.PurePath("mknodes", path)
+    return path.as_posix()
+
+
 def update_page_template(page: mk.MkPage):
     """Set template filename, metadata reference and `extends` path for given page.
+
+    A template name in the metadata (`home.html`) is kept unless the page has a
+    `PageTemplate` of its own.
 
     Args:
         page: Page of the template
     """
     if page.template:
-        node_path = pathlib.Path(page.resolved_file_path)
+        html_path = _html_path(page)
+    elif (name := page.metadata.template) and name not in map(_html_path, page.parent_navs):
+        html_path = None
     elif any(i.page_template for i in page.parent_navs):
         nav = next(i for i in reversed(page.parent_navs) if i.page_template)
-        node_path = pathlib.Path(nav.resolved_file_path)
+        html_path = _html_path(nav)
     else:
-        node_path = None
-    if node_path:
-        html_path = node_path.with_suffix(".html").as_posix()
+        html_path = None
+    if html_path:
         logger.debug("Updated template for MkPage %r: %r", page.title, html_path)
         page.metadata.template = html_path
         if page.template:
@@ -66,8 +92,7 @@ def update_nav_template(nav: mk.MkNav):
         nav: Nav of the template
     """
     if nav.page_template:
-        path = pathlib.Path(nav.resolved_file_path)
-        html_path = path.with_suffix(".html").as_posix()
+        html_path = _html_path(nav)
         logger.debug("Updated template for MkNav %r: %r", nav.title, html_path)
         nav.metadata.template = html_path
         nav.page_template.filename = html_path
@@ -142,6 +167,5 @@ def _get_extends_from_parent(node: mk.MkPage | mk.MkNav) -> str | None:
     """
     for nav in reversed(node.parent_navs):
         if nav.page_template:
-            p = pathlib.Path(nav.resolved_file_path)
-            return p.with_suffix(".html").as_posix()
+            return _html_path(nav)
     return None

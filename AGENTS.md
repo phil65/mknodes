@@ -29,19 +29,21 @@ dependencies and must not be imported by library code (`MkPluginFlow` was remove
 - `extranodes/`: nodes not exported from `mknodes` (`mkcodeimage`, `mkgrid`, `mksnippet`, ...).
 - `pages/`: `MkPage` (`mkpage.py`), `MkClassPage`, `MkModulePage`, page `Metadata`,
   `PageTemplate` / template blocks.
-- `navs/`: `MkNav` (`mknav.py`), `MkDoc` (auto API docs), `MkCliNav`, `Router` (`router.py`,
-  decorator-based routing: `nav.route.page(...)`), `navparser.py` (SUMMARY.md / folder parsing).
+- `navs/`: `Navigation` (`navigation.py`: entries by title, `add()` keeps the ones with a taken
+  title under a key like `Title (2)`, `to_nav_items()` is the menu), `MkNav` (`mknav.py`),
+  `MkDoc` (auto API docs), `MkCliNav`, `Router` (`router.py`, decorator-based routing:
+  `nav.route.page(...)`), `navparser.py` (SUMMARY.md / folder parsing). `DocBuilder` renames
+  pages / section folders whose path or URL is taken before rendering, whatever `slugify` gives.
 - `info/`: project introspection: `contexts.py` (`ProjectContext`, `PackageContext`,
   `GitContext`, `ThemeContext`, ...), `folderinfo.py`, `projectlayout.py` (distribution /
   import packages / layout, see `design/project-metadata.md`), `packageinfo.py`, `gitrepository.py`,
   `pyproject.py`, `linkprovider.py`, registries for packages/repos/griffe.
 - `jinja/`: node environments exposing all nodes as filters/globals: `NodeEnvironmentBase`
   (`nodeenvironment.py`, engine-independent, uses jinjarope's `TemplateEngine` protocol),
-  `NodeEnvironment` (Jinja2, default) and `MiniJinjaNodeEnvironment` (`minijinjaenv.py`,
-  `minijinja` package, a core dependency); `create_node_environment()` picks one (`jinja_engine` setting /
-  `--jinja-engine` / `MKNODES_JINJA_ENGINE`). `filters.py`. Registered as
-  `jinjarope.environment` entry point. Templates must work with both engines (no `obj._x`:
-  use the `getattr` filter; CI runs the tests with `MKNODES_JINJA_ENGINE=minijinja` too).
+  `NodeEnvironment` (`minijinja` package, the only engine since jinjarope 2.0 dropped Jinja2);
+  `create_node_environment()` creates it (`jinja_engine` setting / `--jinja-engine` /
+  `MKNODES_JINJA_ENGINE`: other names are errors). `filters.py`. Registered as
+  `jinjarope.environment` entry point. Templates can't use `obj._x`: use the `getattr` filter.
   Nodes created by a template are collected **per render** (`NodeEnvironment.render_nodes()`
   -> `RenderResult(markdown, nodes, children, resources)`, collector in a context variable; nested
   renders of the same env add to the outer one). Templates are sync (no `enable_async`);
@@ -81,9 +83,10 @@ dependencies and must not be imported by library code (`MkPluginFlow` was remove
     `defaultsite.populate_default_website()` (README index, API docs, CLI page, Development nav).
   - `writers/`: `Writer` base (`flavor`, `get_renderer()`, `write()`, `build_command()` /
     None = no build step, `ensure_available()` raising `EngineNotFoundError`),
-    `GeneratedFolder` manifest (`docs/.gitignore`; hand-written files are never overwritten; old
-    `mkdocs-mknodes` manifests are still recognized; mirroring skips files of other runs'
-    manifests), `ZensicalWriter` (docs dir + template overrides into `custom_dir` +
+    `GeneratedFolder` manifest (`docs/.gitignore`; hand-written files are never overwritten, in
+    owned folders they are an error (`check()`); new files are recorded before they get
+    written; old `mkdocs-mknodes` manifests are still recognized; mirroring skips files of
+    other runs' manifests), `ZensicalWriter` (docs dir + template overrides into `custom_dir` +
     `mkdocs.generated.yml` with `INHERIT: mkdocs.yml`), `MkDocsWriter` (subclass: `python -m
     mkdocs`, Material's bundled icons, drops the `mknodes` plugin entry; extra `mkdocs`),
     `MdbookWriter` (engine `mdbook`, flavour `mdbook`: owned `book/` folder with `book.toml`
@@ -99,9 +102,10 @@ dependencies and must not be imported by library code (`MkPluginFlow` was remove
     `docsify`, GitHub flavour, no build step: owned site folder with `index.html` (Docsify 5
     pinned from jsDelivr, `docsify` setting merged into `window.$docsify`), `_sidebar.md`
     (absolute links), pages; serve = `python -m http.server`), `MarkdownWriter` (engine
-    `markdown`, GitHub flavour, `MarkdownExporter` files). Engine -> default flavour:
-    zensical / mkdocs `material`, mdbook `mdbook`, sphinx `myst`, docsify / markdown
-    `github`. User docs: `docs/site/engines.jinja`.
+    `markdown`, GitHub flavour, `MarkdownExporter` files). Writers whose engine doesn't read
+    the site config put its `nav` before the generated one (`Writer._get_nav()`).
+    Engine -> default flavour: zensical / mkdocs `material`, mdbook `mdbook`, sphinx `myst`,
+    docsify / markdown `github`. User docs: `docs/site/engines.jinja`.
   - `yamlconfig.py` (YAML round-trip keeping `!ENV` / `!!python/name` tags, `INHERIT`),
     `watch.py` (polling watcher, regenerates in a subprocess via `python -m mknodes generate`).
 - `cli/`: Typer app `mknodes` (`app.py`, rich logging via `richstate.py`); `site.py`: `build`,
@@ -283,7 +287,9 @@ uv run duty lint | test | build | serve   # wrappers in duties.py
   (`design/project-metadata.md`): never derive a package from the repo / folder name. Import
   packages come from `[tool.mknodes] packages` / the build backend config / the installed
   dist / a `src` scan; primary = `[tool.mknodes] package`, else the one matching
-  `[project.name]`. Not installed projects work (metadata synthesized from pyproject).
+  `[project.name]`. Not installed projects work (metadata synthesized from pyproject,
+  `packageinfo.project_finder` also offers it to `importlib.metadata`). Import modules of the
+  project with `classhelpers.load_module()`: it turns `sys.exit()` into an `ImportError`.
 - Repositories without an `origin` remote work: `GitRepository.remote_url` falls back to the
   first remote, `repo_name` to the folder name.
 - Generated files: `docs/.gitignore` / `overrides/.gitignore` are manifests written by the

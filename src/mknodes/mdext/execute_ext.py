@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from markdown.extensions import Extension
 
+from mknodes.mdext.tabs import make_ids_unique
 from mknodes.utils import diagnostics, stdout
 
 
@@ -292,7 +293,9 @@ def _convert_markdown_safe(text: str, md: Markdown) -> str:
             },
         },
     )
-    return fresh_md.convert(text)
+    # superfences stores the result of every block, so the number of stored items is
+    # another one for each block of the page.
+    return make_ids_unique(fresh_md.convert(text), f"exec{md.htmlStash.html_counter}")
 
 
 class ExecuteExtension(Extension):

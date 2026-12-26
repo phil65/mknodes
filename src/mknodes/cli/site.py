@@ -45,9 +45,8 @@ FLAVOR_HELP = (
     "docsify / markdown: `github`)."
 )
 JINJA_ENGINE_HELP = (
-    "Template engine for the Jinja templates: `jinja2` (default) or `minijinja` (needs the "
-    "`minijinja` extra). Default: `jinja_engine` of [tool.mknodes], else the "
-    "MKNODES_JINJA_ENGINE environment variable, else jinja2."
+    "Template engine for the Jinja templates (only `minijinja`). Default: `jinja_engine` of "
+    "[tool.mknodes], else the MKNODES_JINJA_ENGINE environment variable, else minijinja."
 )
 WATCH_HELP = "Keep running and regenerate when project sources change."
 GEN_DIR_HELP = "Folder for generated pages (default: the docs dir)."
@@ -334,12 +333,16 @@ def _ensure_available(settings: GeneratorSettings, engine: str) -> None:
 def _generate(settings: GeneratorSettings, engine: str) -> tuple[Writer, BuildOutput]:
     from mknodes.site import generate_output
     from mknodes.site.generator import use_inputs
+    from mknodes.site.writers import HandWrittenFilesError
 
     writer = _create_writer(settings, engine)
     try:
         output = generate_output(settings, flavor=writer.get_renderer())
         with use_inputs(settings.input_store):
             cfg_path = writer.write(output)
+    except HandWrittenFilesError as e:
+        logger.error("%s", e)  # noqa: TRY400
+        raise t.Exit(1) from None
     except Exception as e:
         if (missing := _missing_input_error(e)) is None:
             raise

@@ -27,6 +27,14 @@ content = """
     font-size: .64rem;
 }
 
+.mdx-grid-child > :first-child {
+    margin-top: 0;
+}
+
+.mdx-grid-child > :last-child {
+    margin-bottom: 0;
+}
+
 .mdx-grid-child.mdx-grid-child--icon {
     background-color: "#448aff1a";
 }
@@ -75,11 +83,13 @@ jinja = """
 {% endfor %}
 """
 
-[output.html]
+[output.markdown]
 template = """
-<div class="mdx-grid-wrapper{{ node.typ | add(prefix=" mdx-admo--") }}">
-  <div class="mdx-grid-child mdx-grid-child--icon"></div>
-  <div class="mdx-grid-child">{{ node.get_text() }}</div>
+<div class="mdx-grid-wrapper{{ node.typ | add(prefix=" mdx-admo--") }}" markdown="1">
+<div class="mdx-grid-child mdx-grid-child--icon"></div>
+<div class="mdx-grid-child" markdown="1">
+{{ node.get_items() | join(node.block_separator) }}
+</div>
 </div>
 """
 

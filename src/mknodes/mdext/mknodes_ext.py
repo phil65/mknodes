@@ -4,16 +4,20 @@ A pymdownx-based block extension that allows rendering Jinja templates
 using the MkNodes NodeEnvironment within markdown documents.
 """
 
+import html
 import logging
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING, Any
 import xml.etree.ElementTree as ET
 
+from markdown.util import AtomicString
 from pymdownx.blocks import BlocksExtension
 from pymdownx.blocks.block import Block
 from pymdownx.superfences import fence_code_format
 import yamling
 
+from mknodes.mdext.tabs import make_ids_unique
 from mknodes.utils import diagnostics, icons
 
 
@@ -100,9 +104,15 @@ class MkNodesBlock(Block):
                 ext_names = [e for e in ext_names if e not in excluded]
                 ext_configs = {k: v for k, v in ext_configs.items() if k not in excluded}
 
+                if toc := ext_configs.get("toc"):  # the document adds the links to headings
+                    ext_configs["toc"] = {**toc, "permalink": False, "anchorlink": False}
+
                 # Create a markdown instance with the extensions
                 md = markdown.Markdown(extensions=ext_names, extension_configs=ext_configs)
                 rendered_html = md.convert(rendered_markdown)
+                # (the tracker belongs to the page)
+                number = self.tracker["blocks"] = self.tracker.get("blocks", 0) + 1
+                rendered_html = make_ids_unique(rendered_html, f"block{number}")
 
                 # Create a div to hold the HTML content
                 content_div = ET.SubElement(block, "div")
@@ -111,8 +121,11 @@ class MkNodesBlock(Block):
                 # Parse the HTML and add it to our div
                 try:
                     # Parse the HTML string into elements
+                    # (XML doesn't know the named entities of HTML, like `&para;`)
+                    rendered_html = ENTITY_RE.sub(lambda m: html.unescape(m[0]), rendered_html)
                     html_fragment = f"<div>{rendered_html}</div>"
                     parsed = ET.fromstring(html_fragment)
+                    _mark_as_rendered(parsed)
 
                     # Move all children from parsed div to our content div
                     for child in parsed:
@@ -123,8 +136,8 @@ class MkNodesBlock(Block):
                         content_div.text = parsed.text
 
                 except ET.ParseError:
-                    # If parsing fails, just set as text
-                    content_div.text = rendered_html
+                    # HTML which isn't valid XML: insert it as it is
+                    content_div.text = self.md.htmlStash.store(rendered_html)
 
         except Exception as e:  # noqa: BLE001
             diagnostics.report(
@@ -142,6 +155,31 @@ class MkNodesBlock(Block):
             # Create a more informative error message
             error_msg = f"MkNodes rendering error: {e}\n\nFailed to render:\n{jinja_content}"
             error_elem.text = error_msg
+
+
+ENTITY_RE = re.compile(r"&(?!(?:amp|lt|gt|quot|apos);)[a-zA-Z]\w*;")
+# Namespaces of inline SVG (ElementTree puts them into the names).
+XML_PREFIXES = {
+    "http://www.w3.org/1999/xlink": "xlink:",
+    "http://www.w3.org/XML/1998/namespace": "xml:",
+}
+
+
+def _html_name(name: str) -> str:
+    namespace, _, local_name = name.removeprefix("{").rpartition("}")
+    return f"{XML_PREFIXES.get(namespace, '')}{local_name}"
+
+
+def _mark_as_rendered(root: ET.Element) -> None:
+    """Prepare parsed HTML for the document: names as in HTML, no inline Markdown."""
+    for elem in root.iter():
+        elem.tag = _html_name(elem.tag)
+        for name in [name for name in elem.attrib if name.startswith("{")]:
+            elem.set(_html_name(name), elem.attrib.pop(name))
+        if elem.text:
+            elem.text = AtomicString(elem.text)
+        if elem.tail:
+            elem.tail = AtomicString(elem.tail)
 
 
 class MkNodesExtension(BlocksExtension):

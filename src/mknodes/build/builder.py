@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING
 
 from mknodes import inputs, rendering
 from mknodes.build import fencecheck, pagetemplates
-from mknodes.build.output import BuildOutput, NavItem, Script, SiteMetadata, nav_from_dict
+from mknodes.build.output import BuildOutput, NavItem, Script, SiteMetadata
 from mknodes.jinja import rendercache
 from mknodes.mdlib import mdconverter
-from mknodes.utils import coroutines, diagnostics, log, resources
+from mknodes.utils import coroutines, diagnostics, icons, log, resources
 
 
 if TYPE_CHECKING:
@@ -27,6 +27,17 @@ logger = log.get_logger(__name__)
 
 # Folder (relative to the docs root) for CSS / JS / assets created by nodes.
 ASSETS_DIR = "assets"
+# Markdown extensions any node may need in the Material flavour (attributes of links /
+# images, Markdown in HTML, icons). `MkNode.get_resources()` lists the same for `to_html()`,
+# plus `pymdownx.magiclink`, which would change the hand-written text of sites.
+BASE_EXTENSIONS: dict[str, dict[str, object]] = {
+    "attr_list": {},
+    "md_in_html": {},
+    "pymdownx.emoji": {
+        "emoji_index": icons.site_twemoji,
+        "emoji_generator": icons.site_to_svg,
+    },
+}
 
 
 def _page_span(page: mk.MkPage) -> contextlib.AbstractContextManager[object]:
@@ -62,6 +73,98 @@ def _is_included(page: mk.MkPage) -> bool:
     return page.resolved_metadata.inclusion_level is not False
 
 
+def _rename_sections(nodes: Iterable[mk.MkNode]) -> bool:
+    """Give sections with the folder of another one a new one if both have an index page.
+
+    Other pages with the same path get renamed (see `_rename_duplicates`), index pages
+    need their name.
+
+    Returns:
+        Whether sections were renamed.
+    """
+    import mknodes as mk
+
+    unique = list({id(node): node for node in nodes}.values())
+    folders = {"/".join(nav.resolved_parts) for nav in unique if isinstance(nav, mk.MkNav)}
+    owners: dict[str, mk.MkPage] = {}
+    renamed = False
+    for page in unique:
+        if not isinstance(page, mk.MkPage) or not _is_included(page):
+            continue
+        nav = page.parent
+        if not page.is_index() or page._is_homepage or not isinstance(nav, mk.MkNav):
+            continue
+        path = page.resolved_file_path
+        other = owners.setdefault(path, page)
+        if other is page:
+            continue
+        if other.parent is nav:  # a second index page of the section: a regular page
+            page._is_index = False
+            if not page.metadata.title and not page._path:
+                page.path = "index"
+        elif nav.parent is None:
+            continue
+        else:
+            title = nav.title or "section"
+            nav._folder = f"{title}_1"
+            i = 1
+            while "/".join(nav.resolved_parts) in folders:
+                i += 1
+                nav._folder = f"{title}_{i}"
+            folders.add("/".join(nav.resolved_parts))
+            owners[page.resolved_file_path] = page
+        msg = "Pages %r and %r have the same path %s, renaming the second one to %s"
+        logger.warning(msg, other.title, page.title, path, page.resolved_file_path)
+        renamed = True
+    return renamed
+
+
+def _set_file_name(page: mk.MkPage, stem: str) -> None:
+    page.path = stem
+    page._file_name = f"{stem}.md"  # as it is, whatever file names titles get
+
+
+def page_url(path: str) -> str:
+    """Return the directory-style URL of a page path (`a/b.md`, `a/b/index.md` -> `a/b/`)."""
+    p = pathlib.PurePosixPath(path)
+    stem = p.with_suffix("")
+    if p.name in {"index.md", "README.md"}:
+        return f"{stem.parent.as_posix()}/".removeprefix("./")
+    return f"{stem.as_posix()}/"
+
+
+def _rename_url_collisions(nodes: Iterable[mk.MkNode]) -> bool:
+    """Give pages with the URL of an index page a new path (`a/b.md` and `a/b/index.md`).
+
+    Returns:
+        Whether pages were renamed.
+    """
+    import mknodes as mk
+
+    unique = {id(node): node for node in nodes if isinstance(node, mk.MkPage)}
+    pages = [page for page in unique.values() if _is_included(page)]
+    paths = {page.resolved_file_path: page for page in pages}
+    index_pages = {
+        page_url(path): path for path in paths if path.endswith(("index.md", "README.md"))
+    }
+    urls = {page_url(path) for path in paths}
+    renamed = False
+    for path, page in paths.items():
+        url = page_url(path)
+        if index_pages.get(url, path) == path:
+            continue
+        stem = page.path.removesuffix(".md")
+        i = 1
+        while page_url(f"{path.removesuffix('.md')}-{i}.md") in urls:
+            i += 1
+        _set_file_name(page, f"{stem}-{i}")
+        new = page.resolved_file_path
+        logger.warning("Page %s collides with %s, renaming to %s", path, index_pages[url], new)
+        urls.add(page_url(new))
+        renamed = True
+    return renamed
+
+
 def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
     """Give pages with the path of another page a new one (`intro.md` -> `intro_1.md`).
 
@@ -74,11 +177,15 @@ def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
 
     unique = {id(node): node for node in nodes if isinstance(node, mk.MkPage)}
     pages = [page for page in unique.values() if _is_included(page)]
+    renamed = False
+    for page in pages:
+        if page.path == ".md":  # no title, or nothing of it can be used in a file name
+            _set_file_name(page, "page")
+            renamed = True
     fixed = {id(page) for page in pages if page.is_index() or page._is_homepage}
     taken: dict[str, mk.MkPage] = {}
     for page in sorted(pages, key=lambda page: id(page) not in fixed):
         taken.setdefault(page.resolved_file_path, page)
-    renamed = False
     for page in pages:
         path = page.resolved_file_path
         if taken[path] is page or id(page) in fixed:
@@ -86,7 +193,7 @@ def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
         stem = page.path.removesuffix(".md")
         old_path = page._path
         for i in range(1, len(pages) + 1):
-            page.path = f"{stem}_{i}"
+            _set_file_name(page, f"{stem}_{i}")
             if page.resolved_file_path not in taken:
                 break
         else:  # a page class with a fixed path
@@ -101,12 +208,15 @@ def _rename_duplicates(nodes: Iterable[mk.MkNode]) -> bool:
 
 
 def _without_targets(items: list[NavItem], targets: set[str]) -> list[NavItem]:
-    """Return the nav without the links to given pages (and sections left empty)."""
+    """Return the nav without the links to given pages, and without empty sections.
+
+    Site engines show a section without pages as a link to `None`.
+    """
     result = []
     for item in items:
         if item.target in targets:
             continue
-        if item.children:
+        if item.is_section:
             item.children = _without_targets(item.children, targets)
             if not item.children:
                 continue
@@ -176,6 +286,7 @@ class DocBuilder:
         show_page_info: bool = False,
         global_resources: bool = True,
         max_workers: int | None = None,
+        unique_urls: bool = False,
     ) -> None:
         """Constructor.
 
@@ -188,12 +299,15 @@ class DocBuilder:
             global_resources: Collect page CSS / JS for the whole site. If False, they get
                               moved into the page templates (only these pages load them).
             max_workers: Render pages in that many threads (default: sequentially).
+            unique_urls: Rename pages with the URL of an index page (`guide.md` and
+                         `guide/index.md`): engines with directory-style URLs lose one.
         """
         self.renderer = rendering.get_renderer(flavor)
         self.render_jinja = render_jinja
         self.show_page_info = show_page_info
         self.global_resources = global_resources
         self.max_workers = max_workers
+        self.unique_urls = unique_urls
 
     def build(self, root: mk.MkNav, theme: mk.Theme | None = None) -> BuildOutput:
         """Render given tree.
@@ -239,12 +353,20 @@ class DocBuilder:
                 return [*theme_nodes, *root.iter_nodes()]
 
         all_nodes = inputs.run_passes(walk)
-        if _rename_duplicates(node for _, node in all_nodes):
+        nodes = [node for _, node in all_nodes]
+        renamed = _rename_sections(nodes) | _rename_duplicates(nodes)
+        if self.unique_urls:
+            renamed |= _rename_url_collisions(nodes)
+        if renamed:
             # Templates rendered by the walk can contain links to the renamed pages.
             rendercache.invalidate_all()
             all_nodes = inputs.run_passes(walk)
         for _, node in all_nodes:
-            files |= node.files
+            for path, content in node.files.items():
+                if files.get(path, content) != content:
+                    msg = f"A file of {type(node).__name__} replaces another one with this path"
+                    diagnostics.report("file", msg, page=path)
+                files[path] = content
             match node:
                 case mk.MkPage() as page if _is_included(page):
                     pages.append(page)
@@ -267,6 +389,8 @@ class DocBuilder:
         nav_resources = inputs.run_passes(render_navs)
 
         req = resources.Resources()
+        if self.renderer.name == "material":
+            req.markdown_extensions.update({k: dict(v) for k, v in BASE_EXTENSIONS.items()})
         owners: dict[str, mk.MkPage] = {}
         for page, result in zip(pages, results):
             if owners.setdefault(result.path, page) is not page:
@@ -296,10 +420,9 @@ class DocBuilder:
         if theme:
             templates += list(theme.templates)
         inputs.run_passes(lambda: self._add_templates(output, [t for t in templates if t]))
-        output.nav = nav_from_dict(root.nav.to_nav_dict())
+        output.nav = root.nav.to_nav_items()
         hidden = {pathlib.PurePath(page.resolved_file_path).as_posix() for page in excluded}
-        if hidden := hidden - output.pages.keys():
-            output.nav = _without_targets(output.nav, hidden)
+        output.nav = _without_targets(output.nav, hidden - output.pages.keys())
         if theme:
             theme.adapt_extras(output.extra)
         logger.info("Built %s pages, %s assets", len(output.pages), len(output.assets))

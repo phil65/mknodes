@@ -21,6 +21,9 @@ template = """
 {% for k, v in node.data.items() %}
 {{ k }}
 :   {{ v | string | indent }}
+{% if not loop.last %}
+
+{% endif %}
 {% endfor %}
 """
 

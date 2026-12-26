@@ -19,7 +19,7 @@ import urllib.parse
 
 import tomli_w
 
-from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer
+from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer, docs_files
 from mknodes.site.writers.zensical import EXCLUDED_DOCS, merge_values
 from mknodes.utils import log
 
@@ -74,8 +74,11 @@ class SummaryWriter:
     def render(self, items: list[NavItem], title: str = "Summary") -> str:
         lines = [f"# {title}", ""]
         items = list(items)
-        if items and not items[0].is_section and _is_index(items[0].target):
-            first = items.pop(0)
+        home = next((i for i in items if i.target in INDEX_NAMES), None)
+        if home is None and items and _is_index(items[0].target):
+            home = items[0]
+        if home is not None:
+            first = items.pop(next(i for i, item in enumerate(items) if item is home))
             assert first.target
             self.seen.add(first.target)
             lines += [f"[{_escape(first.title)}]({_link(first.target)})", ""]
@@ -93,8 +96,8 @@ class SummaryWriter:
                 if not first.is_section and _is_index(first.target):
                     target = first.target
                     children.pop(0)
-            if target and "://" in target:
-                self.skipped.append(target)  # mdBook chapters must be local files
+            if target and not target.endswith(".md"):
+                self.skipped.append(target)  # mdBook chapters must be Markdown files
                 continue
             if target and target in self.seen:
                 self.skipped.append(target)  # mdBook allows a file only once
@@ -164,16 +167,23 @@ class MdbookWriter(Writer):
         folder = GeneratedFolder(book_dir, owned=True)
         prefix = f"{SRC_DIR}/"
         docs_dir = self.settings.resolved_docs_dir
-        self._mirror_docs(docs_dir, folder, output, prefix=prefix, exclude=EXCLUDED_DOCS)
+        docs = docs_files(docs_dir, folder, EXCLUDED_DOCS)
+        paths = {*output.files, *docs, SUMMARY_FILE}
+        folder.check([CONFIG_FILE, *(f"{prefix}{path}" for path in paths)])
+        self._warn_unused(docs, SUMMARY_FILE)
+        self._mirror_docs(
+            docs_dir, folder, output, prefix=prefix, exclude=EXCLUDED_DOCS, skip={SUMMARY_FILE}
+        )
         for path, content in output.files.items():
             if f"{prefix}{path}" not in folder.written:
                 folder.write(f"{prefix}{path}", content)
         summary = SummaryWriter()
-        text = summary.render(output.nav, self._title(output))
+        text = summary.render(self._get_nav(output, docs), self._title(output))
         folder.write(f"{prefix}{SUMMARY_FILE}", text)
         if summary.skipped:
-            logger.info("Not in SUMMARY.md (external or duplicate): %s", summary.skipped)
-        missing = sorted(set(output.pages) - summary.seen)
+            logger.info("Not in SUMMARY.md (no page, or a duplicate): %s", summary.skipped)
+        pages = {*output.pages, *(path for path in docs if path.endswith(".md"))}
+        missing = sorted(pages - summary.seen - {SUMMARY_FILE})
         if missing:
             logger.warning("%s pages are not in the nav (mdBook skips them)", len(missing))
             logger.debug("Pages not in the nav: %s", missing)

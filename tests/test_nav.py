@@ -1,15 +1,13 @@
-from typing import TYPE_CHECKING
+import pathlib
 
 import pytest
 
 import mknodes as mk
+from mknodes import jinja
 from mknodes.basenodes.mknode import IllegalArgumentError
 from mknodes.build import DocBuilder
+from mknodes.navs import folderpages
 from mknodes.navs.navparser import parse_new_style_nav
-
-
-if TYPE_CHECKING:
-    import pathlib
 
 
 TREE_NUM_PAGES = 5
@@ -201,6 +199,129 @@ def test_pages_setting_passes_items_to_other_nodes():
     assert "* one\n  * two" in page.to_markdown()
     with pytest.raises(IllegalArgumentError, match="items"):
         parse_new_style_nav(nav, [{"type": "MkText", "title": "Text", "text": "a", "items": ["b"]}])
+
+
+@pytest.mark.parametrize("as_list", [False, True])
+def test_pages_setting_with_several_entries_in_a_table(tmp_path: pathlib.Path, as_list: bool):
+    """`[tool.mknodes.pages]` with `Start = "start.md"`, `Guide = "guide.md"`."""
+    names = ("start", "guide", "a", "b")
+    files = {name: str(tmp_path / f"{name}.md") for name in names}
+    for path in files.values():
+        pathlib.Path(path).write_text("text", "utf-8")
+    sub = {"A": files["a"], "B": files["b"]}
+    pages = {"Start": files["start"], "Sub": [sub] if as_list else sub, "Guide": files["guide"]}
+    expected = ["start.md", "Sub/a.md", "Sub/b.md", "guide.md"]
+    nav = mk.MkNav()
+    parse_new_style_nav(nav, [pages] if as_list else pages)
+    output = DocBuilder().build(nav)
+    assert [t for item in output.nav for t in item.iter_targets()] == expected
+    nav = mk.MkNav()
+    nav.parse.json([pages] if as_list else pages)
+    output = DocBuilder().build(nav)
+    assert [t for item in output.nav for t in item.iter_targets()] == expected
+
+
+def test_links_in_summary_and_navs():
+    """Entries with a URL are links, not files."""
+    text = (
+        "* [GitHub](https://github.com/phil65)\n"
+        "* [Mail](mailto:me@example.com)\n"
+        "* [Links](https://example.com)\n"
+        "    * [Docs](https://example.com/docs/)\n"
+    )
+    nav = mk.MkNav()
+    nav.parse.text(text, path=pathlib.Path("SUMMARY.md"))
+    section = nav.add_nav("Section")
+    page = section.add_page("Page")
+    nav += mk.MkLink("https://example.org", "Added")
+    nav += mk.MkLink(page, "Same page")
+    nav += mk.MkLink(section, "Same section")
+    nav += mk.MkLink(mk.MkNav("Empty"), "No page")
+    items = DocBuilder().build(nav).nav
+    assert _targets(items) == {
+        "GitHub": "https://github.com/phil65",
+        "Mail": "mailto:me@example.com",
+        "Links": None,
+        "Section": None,
+        "Added": "https://example.org",
+        "Same page": "Section/page.md",
+        "Same section": "Section/page.md",
+    }
+    links = {"Links": "https://example.com", "Docs": "https://example.com/docs/"}
+    assert _targets(items[2].children) == links
+
+
+def test_folder_with_links_between_the_files(tmp_path: pathlib.Path):
+    folder = tmp_path / "content"
+    files = {
+        "index.md": "[a](getting-started.md#top) [b](sub-dir/more-info.md) [c](sub-dir/)\n"
+        "![l](images/my%20logo.png) `[x](getting-started.md)`\n\n"
+        "[ref]: getting-started.md\n",
+        "getting-started.md": "[home](index.md) [gone](gone.md) [web](https://example.com/a-b.md)",
+        "sub-dir/index.md": '<img src="../images/my logo.png"> [d](data.csv)',
+        "sub-dir/more-info.md": "[up](../getting-started.md) [out](../../secret.txt) [h](.env)",
+        "sub-dir/data.csv": "csv",
+        "sub-dir/.env": "hidden",
+        "images/my logo.png": "png",
+        "images/unused.png": "png",
+        "../secret.txt": "secret",
+    }
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, "utf-8")
+    nav = mk.MkNav()
+    nav.add_nav("Docs").parse.folder(folder)
+    output = DocBuilder().build(nav)
+    pages = {
+        path.removeprefix("Docs/"): text.split("---\n")[-1].strip()
+        for path, text in output.pages.items()
+    }
+    assert pages == {
+        "index.md": "[a](./getting_started.md#top) [b](sub-dir/more_info.md) "
+        "[c](sub-dir/index.md)\n![l](images/my%20logo.png) `[x](getting-started.md)`\n\n"
+        "[ref]: ./getting_started.md",
+        "getting_started.md": "[home](./index.md) [gone](gone.md) [web](https://example.com/a-b.md)",
+        "sub-dir/index.md": files["sub-dir/index.md"],
+        "sub-dir/more_info.md": "[up](../getting_started.md) [out](../../secret.txt) [h](.env)",
+    }
+    # Only linked files of the folder are published.
+    assert output.assets == {"Docs/images/my logo.png": b"png", "Docs/sub-dir/data.csv": b"csv"}
+    section = output.nav[0].children
+    assert [item.title for item in section] == ["Docs", "getting_started", "sub-dir"]  # no `images`
+
+
+def test_folder_links_to_renamed_pages(tmp_path: pathlib.Path):
+    """`a-b.md` and `a_b.md` give the same path."""
+    (tmp_path / "a-b.md").write_text("first [x](a_b.md)", "utf-8")
+    (tmp_path / "a_b.md").write_text("second [x](a-b.md)", "utf-8")
+    nav = mk.MkNav()
+    nav.parse.folder(tmp_path)
+    pages = DocBuilder().build(nav).pages
+    assert pages["a_b.md"].endswith("first [x](./a_b_1.md)")
+    assert pages["a_b_1.md"].endswith("second [x](./a_b.md)")
+
+
+def test_node_for_file_contents_is_internal():
+    assert "MkFileText" not in jinja.get_nodes()
+    assert issubclass(folderpages.MkFileText, mk.MkText)
+
+
+def test_module_with_subpackages(tmp_path: pathlib.Path):
+    for name in ("sub/deeper/b.py", "data/data.md", "a.py"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(f"# {name}", "utf-8")
+    nav = mk.MkNav()
+    nav.parse.module(tmp_path)
+    output = DocBuilder().build(nav)
+    assert output.pages.keys() == {"a.py.md", "sub/deeper/b.py.md"}
+    assert "# sub/deeper/b.py" in output.pages["sub/deeper/b.py.md"]
+
+
+def test_sections_without_pages_are_not_in_the_menu():
+    nav = mk.MkNav()
+    nav.add_page("Page").append("text")
+    nav.add_nav("Empty").add_nav("Also empty")
+    assert _targets(DocBuilder().build(nav).nav) == {"Page": "page.md"}
 
 
 if __name__ == "__main__":

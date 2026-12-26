@@ -1,7 +1,6 @@
 import contextlib
 import dataclasses
 import functools
-import importlib
 from importlib import metadata
 import pathlib
 import re
@@ -21,7 +20,7 @@ from mknodes.info import (
     pyproject,
     reporegistry,
 )
-from mknodes.utils import icons, log, reprhelpers
+from mknodes.utils import classhelpers, icons, log, reprhelpers
 
 
 if TYPE_CHECKING:
@@ -48,6 +47,13 @@ GITHUB_REGEX = re.compile(
     r"(?:\.git)?"
     r"(?=[\/#?]|$)"
 )
+
+# LICENSE.rst, LICENCE, LICENSE-MIT, COPYING, COPYING.LESSER, ...
+LICENSE_FILE_REGEX = re.compile(
+    r"(licen[sc]e|copying)(-[\w.-]+?)?(\.(md|txt|rst|adoc|lesser))?", re.IGNORECASE
+)
+# SPDX expressions of several licenses, licenses which are not on the SPDX list
+NO_SINGLE_LICENSE_REGEX = re.compile(r"\s(OR|AND|WITH)\s|^LicenseRef-")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -81,8 +87,11 @@ class FolderInfo:
         except git.InvalidGitRepositoryError:  # a folder without git
             self.path = pathlib.Path(path or ".").resolve()
         else:
-            self.path = pathlib.Path(self.git.working_dir)
-        self.pyproject = pyproject.PyProject(self.path)
+            self.path = self.git.project_dir
+        if (self.path / "pyproject.toml").is_file():
+            self.pyproject = pyproject.PyProject(self.path)
+        else:  # e.g. docs only, or a project with setup.py
+            self.pyproject = pyproject.PyProject.empty()
         self.mkdocs_config = mkdocsconfigfile.MkDocsConfigFile()
         if (mk_path := self.path / "mkdocs.yml").exists():
             with contextlib.suppress(yamling.YAMLError):
@@ -94,8 +103,9 @@ class FolderInfo:
 
     @property
     def local_name(self) -> str:
-        """Name of the git repository, or of the folder if it has no git."""
-        return self.git.repo_name if self.git is not None else self.path.name
+        """Name of the git repository, or of the folder if it isn't a repository itself."""
+        is_repository = self.git is not None and not self.git.subfolder
+        return self.git.repo_name if is_repository else self.path.name
 
     @functools.cached_property
     def layout(self) -> projectlayout.ProjectLayout:
@@ -124,10 +134,11 @@ class FolderInfo:
     @functools.cached_property
     def module(self) -> types.ModuleType | None:
         """Return the primary import package (None if the project has none, e.g. docs only)."""
+        _ = self.info  # (the package may read its metadata when it gets imported)
         if primary := self.layout.primary:
             return primary.import_module()
         try:
-            return importlib.import_module(self.package_name)
+            return classhelpers.load_module(self.package_name)
         except ModuleNotFoundError as e:
             if e.name != self.package_name:
                 raise  # the package exists, one of its imports is missing
@@ -155,12 +166,16 @@ class FolderInfo:
         from mknodes.info import packageinfo
 
         name = self.distribution_name
-        try:
-            return packageregistry.get_info(name)
-        except metadata.PackageNotFoundError:
-            logger.info("Distribution %s is not installed, using pyproject.toml", name)
-            dist = packageinfo.PyProjectDistribution(self.pyproject.data, self.path)
-            return packageinfo.PackageInfo(name, distribution=dist)
+        with contextlib.suppress(metadata.PackageNotFoundError):
+            info = packageregistry.get_info(name)
+            # (not the metadata of another folder with the same project)
+            if not isinstance(info.distribution, packageinfo.PyProjectDistribution):
+                return info
+        logger.info("Distribution %s is not installed, using pyproject.toml", name)
+        dist = packageinfo.PyProjectDistribution(self.pyproject.data, self.path)
+        if self.pyproject.project.get("name"):
+            packageinfo.project_finder.add(dist)
+        return packageinfo.PackageInfo(name, distribution=dist)
 
     @functools.cached_property
     def extras(self) -> dict[str, PackageExtra]:
@@ -237,32 +252,52 @@ class FolderInfo:
         if style := self.pyproject.docstring_style:
             return style
         if section := self.mkdocs_config.mkdocstrings_config:
-            return section.get("options", {}).get("docstring_style")
+            return (section.get("options") or {}).get("docstring_style")
         return None
 
     @functools.cached_property
-    def license_file_path(self) -> pathlib.Path | None:
-        """Return license file path (relative to project root) from metadata."""
-        for path in ["LICENSE", "LICENSE.md", "LICENSE.txt"]:
-            if (file_path := self.path / path).exists():
-                return file_path
+    def license_file_paths(self) -> list[pathlib.Path]:
+        """Return the license files of the project (several for dual licensing)."""
+        for name in ["LICENSE", "LICENSE.md", "LICENSE.txt"]:
+            if (path := self.path / name).is_file():
+                return [path]
+        patterns = self.pyproject.project.get("license-files")
+        if isinstance(patterns, list):
+            # PEP 639: relative patterns, without parent folders
+            patterns = [i for i in patterns if not i.startswith("/") and ".." not in i]
+            found = [path for i in patterns for path in sorted(self.path.glob(i)) if path.is_file()]
+            if found:
+                return list(dict.fromkeys(found))
+        if found := [p for p in self.path.iterdir() if LICENSE_FILE_REGEX.fullmatch(p.name)]:
+            return sorted(p for p in found if p.is_file())
         if file := self.info.metadata.get("license_file"):
-            return self.path / file if isinstance(file, str) else self.path / file[0]
-        return None
+            path = self.path / (file if isinstance(file, str) else file[0])
+            return [path] if path.is_file() else []
+        return []
+
+    @property
+    def license_file_path(self) -> pathlib.Path | None:
+        """Return the path of the (first) license file."""
+        return next(iter(self.license_file_paths), None)
 
     @functools.cached_property
     def license_text(self) -> str | None:
         """Return full license text.
 
-        Text comes either from a local license file or from a template populated with
-        metadata.
+        Text comes either from the local license files or, for a single SPDX license,
+        from the SPDX license list.
         """
-        if self.license_file_path:
-            return self.license_file_path.read_text(encoding="utf-8")
-        if license_name := self.info.license_name:
+        if paths := self.license_file_paths:
+            return "\n\n".join(path.read_text(encoding="utf-8") for path in paths)
+        license_name = self.info.license_name
+        if not license_name or NO_SINGLE_LICENSE_REGEX.search(license_name):
+            return None
+        try:
             # SPDX text: an external input (inputs store kind `license`, lock file).
             return inputs.get_input("license", name=license_name)["content"]
-        return None
+        except ValueError:
+            logger.warning("No license text for %r: not a license known by SPDX", license_name)
+            return None
 
     @functools.cached_property
     def social_info(self) -> list[dict[str, str]]:
@@ -276,12 +311,13 @@ class FolderInfo:
                 continue
             if icon := icons.icon_for_url(link):
                 result.append(dict(icon=icon, link=link))
-        result.append(
-            dict(
-                icon="fa-brands:python",
-                link=f"https://pypi.org/project/{self.distribution_name}/",
-            ),
-        )
+        if self.info.name:  # (a folder without a Python project has none)
+            result.append(
+                dict(
+                    icon="fa-brands:python",
+                    link=f"https://pypi.org/project/{self.distribution_name}/",
+                ),
+            )
         return result
 
     @functools.cached_property

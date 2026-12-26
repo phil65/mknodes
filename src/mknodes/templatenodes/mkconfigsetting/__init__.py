@@ -1,6 +1,7 @@
 from typing import Any, TYPE_CHECKING
 
 from mknodes.templatenodes import mktemplate
+from mknodes.utils import resources
 
 if TYPE_CHECKING:
     from mknodes.utils import superdict
@@ -10,6 +11,7 @@ class MkConfigSetting(mktemplate.MkTemplate):
     """Node for describing a config setting."""
 
     ICON = "material/library"
+    REQUIRED_EXTENSIONS = [resources.Extension("def_list")]
 
     def __init__(
         self,

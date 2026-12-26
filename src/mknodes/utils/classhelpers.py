@@ -258,7 +258,7 @@ def get_submodules(
         # filter before importing, so unlisted (e.g. optional) submodules are never imported
         export = mod.__all__ if hasattr(mod, "__all__") else []
         names = [name for name in names if name in export]
-    return [importlib.import_module(f"{mod.__name__}.{name}") for name in names]
+    return [load_module(f"{mod.__name__}.{name}") for name in names]
     # return [
     #     mod
     #     for name, mod in get_members(module, inspect.ismodule)
@@ -266,14 +266,32 @@ def get_submodules(
     # ]
 
 
+def load_module(mod: str) -> types.ModuleType:
+    """Import a module which may be a script: `sys.exit()` is a failed import.
+
+    Otherwise the build would end there, for `sys.exit()` even without an error.
+
+    Args:
+        mod: The module to import.
+
+    Raises:
+        ImportError: The module calls `sys.exit()` when it gets imported
+    """
+    try:
+        return importlib.import_module(mod)
+    except SystemExit as e:
+        msg = f"{mod} calls sys.exit({'' if e.code is None else repr(e.code)}) when imported"
+        raise ImportError(msg) from e
+
+
 @functools.cache
 def import_module(mod: str) -> types.ModuleType:
-    """Cached version of importlib.import_module.
+    """Cached version of `load_module`.
 
     Args:
         mod: The module to import.
     """
-    return importlib.import_module(mod)
+    return load_module(mod)
 
 
 @functools.cache
@@ -285,14 +303,29 @@ def get_members(obj: object, predicate: Callable[[Any], Any] | None = None):
     generics such as `RootModel[Foo]` in the module namespace of the module
     that parametrizes them (with that module as `__module__`), so they would
     otherwise look like classes defined there.
+    Members of a module which can't be loaded are skipped, too: with a lazy `__getattr__`,
+    reading them imports other modules (which may need an optional dependency).
 
     Args:
         obj: Object to get members for
         predicate: Optional predicate for the members
     """
-    return [
-        (name, member) for name, member in inspect.getmembers(obj, predicate) if name.isidentifier()
-    ]
+    if isinstance(obj, types.ModuleType):
+        members = _get_module_members(obj)
+        found = [i for i in members if predicate is None or predicate(i[1])]
+    else:
+        found = inspect.getmembers(obj, predicate)
+    return [(name, member) for name, member in found if name.isidentifier()]
+
+
+def _get_module_members(module: types.ModuleType) -> Iterator[tuple[str, Any]]:
+    for name in sorted(dir(module)):
+        try:
+            member = getattr(module, name)
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            logger.debug("Skipping %s.%s: %r", module.__name__, name, e)
+            continue
+        yield name, member
 
 
 @functools.cache

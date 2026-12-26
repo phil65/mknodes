@@ -29,7 +29,7 @@ import re
 import sys
 from typing import TYPE_CHECKING, Any, Literal
 
-from mknodes.utils import log
+from mknodes.utils import classhelpers, log
 
 
 if TYPE_CHECKING:
@@ -106,7 +106,7 @@ class ImportPackage:
     def import_module(self) -> types.ModuleType:
         """Import the package; from its source folder if it is not importable otherwise."""
         try:
-            return importlib.import_module(self.name)
+            return classhelpers.load_module(self.name)
         except ModuleNotFoundError as e:
             root = self.import_root
             missing = e.name or ""
@@ -116,7 +116,7 @@ class ImportPackage:
             logger.info("Importing %s from %s (not installed)", self.name, root)
             sys.path.insert(0, str(root))
             importlib.invalidate_caches()
-            return importlib.import_module(self.name)
+            return classhelpers.load_module(self.name)
 
 
 @dataclasses.dataclass

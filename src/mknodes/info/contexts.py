@@ -56,7 +56,7 @@ class GitContext(Context):
     repo_name: str = ""
     """Name of the git folder."""
     commits: list[Any] = dataclasses.field(default_factory=list)
-    """List of last commits (Commit objects from `GitPython`)."""
+    """List of last commits of the project (Commit objects from `GitPython`)."""
     repo_hoster: str = ""
     """Name of the code hoster (for example `GitHub`)"""
     edit_uri: str | None = None
@@ -73,6 +73,12 @@ class GitContext(Context):
     """Date authored for last commit."""
     last_version: str | None = None
     """Name of last commit tag."""
+    subfolder: str = ""
+    """Folder of the project in the repository (empty: the repository is the project)."""
+
+    def get_path(self, path: str) -> str:
+        """Return a path of the project as a path of the repository."""
+        return f"{self.subfolder}/{path}" if self.subfolder else path
 
     def __repr__(self) -> str:
         return f"GitContext({self.repo_name!r}: {self.main_branch!r})"
@@ -350,6 +356,8 @@ class ProjectContext(Context):
     )
     inputs: InputStore = dataclasses.field(default_factory=InputStore)
     """Resolved external inputs (icons, licenses, git data, ...), see `mknodes.inputs`."""
+    docs_dir: pathlib.Path | None = None
+    """Folder with the hand-written pages of the site (set by the site generator)."""
     # resources: Resources = dataclasses.field(default_factory=Resources)
     # pyproject: pyproject.PyProject = dataclasses.field(
     #     default_factory=pyproject.PyProject,
@@ -389,7 +397,7 @@ class ProjectContext(Context):
         )
         try:
             git_repo = reporegistry.get_repo(str(repo), clone_depth=clone_depth)
-            folder = git_repo.working_dir
+            folder = git_repo.project_dir
         except Exception as e:  # noqa: BLE001
             logger.warning("No git repository for %s (%s), git infos are unavailable", repo, e)
             folder = repo

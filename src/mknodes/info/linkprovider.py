@@ -5,6 +5,7 @@ __lazy_modules__ = ["griffe"]
 
 from importlib import metadata
 import posixpath
+import re
 import sys
 import types
 from typing import TYPE_CHECKING
@@ -19,6 +20,7 @@ from mknodes.utils import helpers, inventorymanager, linkreplacer, log
 
 logger = log.get_logger(__name__)
 
+HEADING_RE = re.compile(r" {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$")
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -60,7 +62,7 @@ def linked(identifier: str, title: str | None = None) -> str:
     return f"[{title or identifier}]({url})"
 
 
-def _find_page(nav: mk.MkNav) -> mk.MkPage | None:
+def find_page(nav: mk.MkNav) -> mk.MkPage | None:
     """Return the page to show for a nav: its index page, else the first page below it."""
     import mknodes as mk
 
@@ -70,11 +72,62 @@ def _find_page(nav: mk.MkNav) -> mk.MkPage | None:
     for item in items:
         match item:
             case mk.MkNav():
-                if (page := _find_page(item)) is not None:  # (pages without content are falsy)
+                if (page := find_page(item)) is not None:  # (pages without content are falsy)
                     return page
             case mk.MkPage() if item.resolved_metadata.inclusion_level is not False:
                 return item
     return None
+
+
+def _get_headings(page: mk.MkPage, header: mk.MkHeader) -> list[str]:
+    """Return the headings of a page up to the given one (their ids depend on each other).
+
+    Headings created by templates are not included: rendering them here could end in an
+    endless recursion (the link may be in one).
+
+    Returns:
+        The Markdown text of the headings, empty if the header wasn't found
+    """
+    import mknodes as mk
+    from mknodes import rendering
+    from mknodes.build import refcheck
+    from mknodes.jinja.rendercache import TemplateRenderMixin
+    from mknodes.navs.folderpages import MkFileText
+
+    headings: list[str] = []
+
+    def add_text(text: str) -> None:
+        lines = text.split("\n")
+        for lineno, _line in refcheck.iter_markdown_lines(text):
+            if match := HEADING_RE.match(lines[lineno - 1]):
+                headings.append(match[1])
+
+    def walk(node: mk.MkNode) -> bool:
+        if isinstance(node.header, str) and node.header:
+            headings.append(node.header.lstrip("# "))
+        match node:
+            case mk.MkHeader():
+                headings.append(node.get_text())
+                return node is header
+            case mk.MkText() if type(node) in {mk.MkText, MkFileText} and not node.render_jinja:
+                add_text(node._text)
+                return False
+            case TemplateRenderMixin():
+                return False
+            case _:
+                return any(walk(child) for child in node.get_children())
+
+    if not walk(page):
+        return []
+    if page.metadata.title and rendering.current().shows_title:
+        match page.get_children()[0]:
+            case mk.MkHeader(level=1):
+                pass
+            case mk.MkText() as node if node._text.lstrip().startswith("# "):
+                pass
+            case _:
+                headings.insert(0, page.metadata.title)
+    return headings
 
 
 def _page_path(target: str) -> str:
@@ -274,7 +327,7 @@ class LinkProvider:
             nav: The Nav to link to
             from_page: The page the link will be placed on (see `url_for_page`)
         """
-        page = _find_page(nav)
+        page = find_page(nav)
         return self.url_for_page(page, from_page) if page is not None else ""
 
     def url_for_page(self, page: mk.MkPage, from_page: mk.MkPage | None = None) -> str:
@@ -331,8 +384,9 @@ class LinkProvider:
             raise RuntimeError(msg)
         from mknodes import rendering
 
-        suffix = "#" + rendering.current().heading_anchor(header.get_text())
-        return self.url_for_page(page, from_page) + suffix
+        headings = _get_headings(page, header) or [header.get_text()]
+        anchor = rendering.current().heading_anchors(headings)[-1]
+        return f"{self.url_for_page(page, from_page)}#{anchor}"
 
     def get_link(
         self,

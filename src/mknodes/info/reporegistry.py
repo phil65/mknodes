@@ -66,7 +66,7 @@ class RepoRegistry(MutableMapping[str, gitrepository.GitRepository], metaclass=A
         if repo_url in self._repos:
             return self._repos[repo_url]
         if not helpers.is_url(repo_url):
-            return gitrepository.GitRepository(repo_url)
+            return gitrepository.GitRepository.for_project(repo_url)
         directory = tempfile.TemporaryDirectory(
             prefix="mknodes_repo_",
             ignore_cleanup_errors=True,

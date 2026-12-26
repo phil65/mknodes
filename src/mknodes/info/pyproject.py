@@ -48,6 +48,11 @@ class PyProject(configfile.TomlFile):
         """
         if pathhelpers.find_cfg_for_folder("pyproject.toml") is not None:
             return cls()
+        return cls.empty()
+
+    @classmethod
+    def empty(cls) -> PyProject:
+        """Return an empty file (for folders without a pyproject.toml)."""
         empty = cls.__new__(cls)
         configfile.TomlFile.__init__(empty)
         return empty
