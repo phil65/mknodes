@@ -7,6 +7,8 @@ import contextlib
 import email.utils
 import functools
 from importlib import metadata
+import re
+import sys
 from typing import TYPE_CHECKING, Any
 
 import clinspector
@@ -17,6 +19,7 @@ from mknodes.utils import log, packagehelpers, reprhelpers
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     import os
     import pathlib
 
@@ -122,6 +125,41 @@ class PyProjectDistribution(metadata.Distribution):
             if eps
         ]
         return "\n".join(sections)
+
+
+class ProjectFinder(metadata.DistributionFinder):
+    """Provides the metadata of projects which are not installed.
+
+    Their code can read it with `importlib.metadata`, like most packages do for
+    `__version__`. Only answers requests for these names, and comes after the regular
+    finders: installed distributions win, listings of all distributions don't change.
+    """
+
+    def __init__(self) -> None:
+        self._distributions: dict[str, PyProjectDistribution] = {}
+
+    @staticmethod
+    def _normalize(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    def add(self, distribution: PyProjectDistribution) -> None:
+        """Add a project (replaces another one with the same name)."""
+        if self not in sys.meta_path:
+            sys.meta_path.append(self)
+        self._distributions[self._normalize(distribution.metadata["Name"])] = distribution
+
+    def find_spec(self, *_args: Any, **_kwargs: Any) -> None:
+        """No modules, only metadata."""
+
+    def find_distributions(
+        self, context: metadata.DistributionFinder.Context | None = None
+    ) -> Iterable[metadata.Distribution]:
+        name = context.name if context is not None else None
+        found = self._distributions.get(self._normalize(name)) if name else None
+        return [found] if found else []
+
+
+project_finder = ProjectFinder()
 
 
 class DistributionEntryPoints(epregistry.ModuleEntryPointRegistry[Any]):

@@ -134,6 +134,7 @@ class FolderInfo:
     @functools.cached_property
     def module(self) -> types.ModuleType | None:
         """Return the primary import package (None if the project has none, e.g. docs only)."""
+        _ = self.info  # (the package may read its metadata when it gets imported)
         if primary := self.layout.primary:
             return primary.import_module()
         try:
@@ -165,12 +166,16 @@ class FolderInfo:
         from mknodes.info import packageinfo
 
         name = self.distribution_name
-        try:
-            return packageregistry.get_info(name)
-        except metadata.PackageNotFoundError:
-            logger.info("Distribution %s is not installed, using pyproject.toml", name)
-            dist = packageinfo.PyProjectDistribution(self.pyproject.data, self.path)
-            return packageinfo.PackageInfo(name, distribution=dist)
+        with contextlib.suppress(metadata.PackageNotFoundError):
+            info = packageregistry.get_info(name)
+            # (not the metadata of another folder with the same project)
+            if not isinstance(info.distribution, packageinfo.PyProjectDistribution):
+                return info
+        logger.info("Distribution %s is not installed, using pyproject.toml", name)
+        dist = packageinfo.PyProjectDistribution(self.pyproject.data, self.path)
+        if self.pyproject.project.get("name"):
+            packageinfo.project_finder.add(dist)
+        return packageinfo.PackageInfo(name, distribution=dist)
 
     @functools.cached_property
     def extras(self) -> dict[str, PackageExtra]:
