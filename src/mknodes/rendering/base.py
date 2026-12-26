@@ -49,6 +49,8 @@ class Renderer:
     """`[output.<key>]` section of node files whose template serves as a rule."""
     resolves_html_links: bool = False
     """Whether the site engine also resolves `.md` links written as HTML (set by writers)."""
+    has_mkdocstrings: bool = True
+    """Whether the site has mkdocstrings, else `MkDocStrings` renders the API docs itself (set by writers)."""
     _rules: ClassVar[dict[type, Rule]] = {}
     _lookup_cache: ClassVar[dict[tuple[type[Renderer], type], Rule | None]] = {}
 
@@ -235,6 +237,13 @@ class MaterialRenderer(Renderer):
         if self.blocks:
             return f"{type(self).__name__}(blocks={self.blocks})"
         return f"{type(self).__name__}()"
+
+    def finalize(self, output: BuildOutput, root: mk.MkNav) -> None:
+        """Without mkdocstrings, link the `[title][dotted.path]` references here."""
+        if not self.has_mkdocstrings:
+            from mknodes.build import refcheck
+
+            refcheck.link_references(output, inventory=root.ctx.links.inv_manager)
 
 
 _current: contextvars.ContextVar[Renderer] = contextvars.ContextVar(

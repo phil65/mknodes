@@ -3,6 +3,7 @@ css: []
 js: []
 markdown_extensions:
   attr_list: {}
+  def_list: {}
   md_in_html: {}
   pymdownx.emoji:
     emoji_generator: !!python/name:mknodes.utils.icons.to_svg ''

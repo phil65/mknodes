@@ -123,7 +123,7 @@ def material_block(block: materialtext.Block) -> str:
 
 def _material_autodoc(path: str, options: dict[str, Any]) -> str:
     """`::: path` directives: API docs from Griffe (GitHub has no mkdocstrings)."""
-    return api_docs(path, options)
+    return apidocs.api_docs(path, options)
 
 
 MATERIAL_CONVERTERS = materialtext.Converters(
@@ -264,11 +264,7 @@ def render_html_block(node: mk.MkHtmlBlock, r: base.Renderer) -> str:
     """
     text = (r.render_children(node.get_items())).strip()
     tag = node.argument or "div"
-    attrs = "".join(
-        f' {k}="{html.escape(str(v), quote=True)}"'
-        for k, v in node.attributes.items()
-        if k != "markdown" and v is not None
-    )
+    attrs = "".join(f' {k}="{html.escape(v, quote=True)}"' for k, v in node.html_attributes.items())
     mode = node.markdown_mode
     if mode in {"raw", "html"} or tag in RAW_HTML_TAGS or text.startswith("<"):
         return f"<{tag}{attrs}>\n{text}\n</{tag}>"
@@ -323,9 +319,17 @@ def render_badge(node: mk.MkBadge, r: base.Renderer) -> str:
     return f"[{image}]({target})" if (target := node.get_url()) else image
 
 
+def tab_content(node: mk.MkTab, r: base.Renderer) -> str:
+    """Return the content of a tab, its annotations as list below."""
+    text = r.render_children(node.get_items())
+    if node.annotations:
+        text = f"{text}\n\n{r.render_markdown(node.annotations)}"
+    return text
+
+
 @GithubRenderer.rule(mk.MkTab)
 def render_tab(node: mk.MkTab, r: base.Renderer) -> str:
-    text = r.render_children(node.get_items())
+    text = tab_content(node, r)
     return details(node.title, text, open_=bool(node.select))
 
 
@@ -340,7 +344,7 @@ def render_tab_container(node: mk.MkTabContainer, r: base.Renderer) -> str:
         selected = node._get_tab_pos(selected)
     parts = []
     for i, tab in enumerate(tabs):
-        text = r.render_children(tab.get_items())
+        text = tab_content(tab, r)
         parts.append(details(tab.title, text, open_=i == selected))
     return "\n".join(parts)
 
@@ -390,30 +394,11 @@ def render_definition_list(node: mk.MkDefinitionList, r: base.Renderer) -> str:
     return "<dl>\n" + "\n".join(items) + "\n</dl>\n"
 
 
-def api_docs(obj: str | griffe.Object | griffe.Alias, options: dict[str, Any] | None = None) -> str:
-    """API docs rendered from Griffe (for flavours without mkdocstrings)."""
-    from mknodes.info import grifferegistry
-
-    path = obj if isinstance(obj, str) else obj.path
-    if isinstance(obj, str):
-        try:
-            obj = grifferegistry.registry.get_module(obj)
-        except (KeyError, ImportError, griffe.AliasResolutionError) as e:
-            logger.warning("Could not load API docs for %s: %s", path, e)
-            return f"`{path}`"
-    try:
-        # Docstrings and signatures are data, not templates.
-        return base.literal(apidocs.render(obj, options))
-    except (griffe.AliasResolutionError, griffe.CyclicAliasError) as e:
-        logger.warning("Could not render API docs for %s: %s", path, e)
-        return f"`{path}`"
-
-
 @GithubRenderer.rule(mk.MkDocStrings)
 def render_docstrings(node: mk.MkDocStrings, r: base.Renderer) -> str:
     """API docs rendered from Griffe (GitHub has no mkdocstrings)."""
     obj = node.obj if isinstance(node.obj, griffe.Object) else node.obj_path
-    return api_docs(obj, node.options)
+    return apidocs.api_docs(obj, node.options)
 
 
 ICONIFY_URL = "https://api.iconify.design/{prefix}/{name}.svg"

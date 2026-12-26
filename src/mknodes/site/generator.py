@@ -115,7 +115,7 @@ class SiteGenerator:
     def create_context(self, theme: mk.Theme) -> contexts.ProjectContext:
         site_cfg = yamlconfig.resolve(self.settings.site_config)
         repo_path = self.settings.repo_path
-        return contexts.ProjectContext.for_project(
+        ctx = contexts.ProjectContext.for_project(
             self.settings.project_dir if repo_path == "." else repo_path,
             clone_depth=self.settings.clone_depth,
             base_url=site_cfg.get("site_url") or "",
@@ -124,6 +124,8 @@ class SiteGenerator:
             env_config=self.settings.get_jinja_config(),
             inputs=self.settings.input_store,
         )
+        ctx.docs_dir = self.settings.resolved_docs_dir
+        return ctx
 
     def generate(self) -> BuildOutput:
         """Run the build function and collect pages, nav and resources.

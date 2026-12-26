@@ -1,6 +1,7 @@
 """API docs as plain Markdown, rendered from Griffe objects.
 
-For flavours whose engine has no mkdocstrings (`::: dotted.path` blocks). Supports the
+For sites without mkdocstrings (`::: dotted.path` blocks): other flavours, and Zensical /
+MkDocs if the plugin is not configured. Supports the
 common mkdocstrings options: `heading_level`, `show_root_heading`, `show_root_full_path`,
 `show_signature`, `show_bases`, `members`, `members_order`, `filters`, `inherited_members`,
 `show_submodules`, `show_if_no_docstring`, `merge_init_into_class`,
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import griffe
 
+from mknodes.rendering.base import literal
 from mknodes.utils import log
 
 
@@ -47,6 +49,25 @@ def render(obj: griffe.Object | griffe.Alias, options: dict[str, Any] | None = N
     opts = options or {}
     level = opts.get("heading_level") or 2
     return _Renderer(opts).render(obj, level, root=True).strip() + "\n"
+
+
+def api_docs(obj: str | griffe.Object | griffe.Alias, options: dict[str, Any] | None = None) -> str:
+    """API docs rendered from Griffe (for sites without mkdocstrings)."""
+    from mknodes.info import grifferegistry
+
+    path = obj if isinstance(obj, str) else obj.path
+    if isinstance(obj, str):
+        try:
+            obj = grifferegistry.registry.get_module(obj)
+        except (KeyError, ImportError, griffe.AliasResolutionError) as e:
+            logger.warning("Could not load API docs for %s: %s", path, e)
+            return f"`{path}`"
+    try:
+        # Docstrings and signatures are data, not templates.
+        return literal(render(obj, options))
+    except (griffe.AliasResolutionError, griffe.CyclicAliasError) as e:
+        logger.warning("Could not render API docs for %s: %s", path, e)
+        return f"`{path}`"
 
 
 class _Renderer:

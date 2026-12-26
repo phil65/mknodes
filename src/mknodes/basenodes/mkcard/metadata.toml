@@ -32,8 +32,8 @@ template = """
 {% endif %}
 <div class="card">
 <div class="showcase-container">
-<img src="{{ image }}" alt="{{ node.title }}" style="width:{{ node.size }}px,height:{{ node.size }}px">
-{% if node.path_dark_mode %}<img src="{{ node.path_dark_mode }}#only-dark" alt="{{ node.title }}" style="width:{{ node.size }}px,height:{{ node.size }}px">
+<img src="{{ image }}" alt="{{ node.title }}" style="width:{{ node.size }}px;height:{{ node.size }}px">
+{% if node.path_dark_mode %}<img src="{{ node.path_dark_mode }}#only-dark" alt="{{ node.title }}" style="width:{{ node.size }}px;height:{{ node.size }}px">
 {% endif %}
 {% if node.caption %}<div class="overlay">{{ node.caption }}</div>
 {% endif %}

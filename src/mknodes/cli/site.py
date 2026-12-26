@@ -45,9 +45,8 @@ FLAVOR_HELP = (
     "docsify / markdown: `github`)."
 )
 JINJA_ENGINE_HELP = (
-    "Template engine for the Jinja templates: `jinja2` (default) or `minijinja` (needs the "
-    "`minijinja` extra). Default: `jinja_engine` of [tool.mknodes], else the "
-    "MKNODES_JINJA_ENGINE environment variable, else jinja2."
+    "Template engine for the Jinja templates (only `minijinja`). Default: `jinja_engine` of "
+    "[tool.mknodes], else the MKNODES_JINJA_ENGINE environment variable, else minijinja."
 )
 WATCH_HELP = "Keep running and regenerate when project sources change."
 GEN_DIR_HELP = "Folder for generated pages (default: the docs dir)."

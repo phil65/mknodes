@@ -1,5 +1,6 @@
 """Regenerate the site input when project sources change."""
 
+import hashlib
 import os
 import pathlib
 import subprocess
@@ -29,9 +30,8 @@ SKIPPED_DIRS = {
     ".pytest_cache",
     ".ruff_cache",
     ".cache",
-    "dist",
-    "build",
 }
+SKIPPED_ROOT_DIRS = {"dist", "build"}  # inside of packages, folders can have these names
 
 
 def iter_watched_files(settings: GeneratorSettings) -> Iterable[pathlib.Path]:
@@ -56,6 +56,7 @@ def iter_watched_files(settings: GeneratorSettings) -> Iterable[pathlib.Path]:
             for d in dirs
             if d not in SKIPPED_DIRS
             and not d.startswith(".")
+            and not (current == root and d in SKIPPED_ROOT_DIRS)
             and (current / d).resolve() not in excluded_dirs
         ]
         for name in files:
@@ -90,6 +91,13 @@ def snapshot(settings: GeneratorSettings) -> dict[pathlib.Path, int]:
     return result
 
 
+def _digest(path: pathlib.Path) -> bytes:
+    try:
+        return hashlib.sha256(path.read_bytes()).digest()
+    except OSError:  # e.g. deleted in the meantime
+        return b""
+
+
 def watch(
     settings: GeneratorSettings,
     regenerate: Callable[[], object],
@@ -106,23 +114,34 @@ def watch(
         should_stop: Callable returning True when watching should end
     """
     state = snapshot(settings)
+    contents = {path: _digest(path) for path in state}
     logger.info("Watching %s files for changes...", len(state))
     while not should_stop():
         time.sleep(interval)
         new_state = snapshot(settings)
         if new_state == state:
             continue
+        # The build function can write files, too: only new contents count, otherwise
+        # every regeneration would start the next one.
+        new_contents = {
+            path: contents[path] if state.get(path) == mtime else _digest(path)
+            for path, mtime in new_state.items()
+        }
+        paths = {*contents, *new_contents}
         changed = sorted(
-            str(p.relative_to(settings.project_dir))
-            for p in set(state) ^ set(new_state)
-            | {p for p in new_state if p in state and state[p] != new_state[p]}
+            str(path.relative_to(settings.project_dir))
+            for path in paths
+            if contents.get(path) != new_contents.get(path)
         )
+        # (not a new snapshot after regenerating: files can change in the meantime)
+        state, contents = new_state, new_contents
+        if not changed:
+            continue
         logger.info("Changes detected (%s), regenerating...", ", ".join(changed[:5]))
         try:
             regenerate()
         except Exception:
             logger.exception("Regeneration failed")
-        state = snapshot(settings)
 
 
 def regenerate_in_subprocess(args: Sequence[str]) -> Callable[[], int]:

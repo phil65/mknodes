@@ -350,6 +350,8 @@ class ProjectContext(Context):
     )
     inputs: InputStore = dataclasses.field(default_factory=InputStore)
     """Resolved external inputs (icons, licenses, git data, ...), see `mknodes.inputs`."""
+    docs_dir: pathlib.Path | None = None
+    """Folder with the hand-written pages of the site (set by the site generator)."""
     # resources: Resources = dataclasses.field(default_factory=Resources)
     # pyproject: pyproject.PyProject = dataclasses.field(
     #     default_factory=pyproject.PyProject,

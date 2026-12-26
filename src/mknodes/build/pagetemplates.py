@@ -36,14 +36,23 @@ def create_page_info(page: mk.MkPage, req: resources.Resources) -> mk.MkAdmoniti
     return adm
 
 
+def _html_path(node: mk.MkPage | mk.MkNav) -> str:
+    return pathlib.Path(node.resolved_file_path).with_suffix(".html").as_posix()
+
+
 def update_page_template(page: mk.MkPage):
     """Set template filename, metadata reference and `extends` path for given page.
+
+    A template name in the metadata (`home.html`) is kept unless the page has a
+    `PageTemplate` of its own.
 
     Args:
         page: Page of the template
     """
     if page.template:
         node_path = pathlib.Path(page.resolved_file_path)
+    elif (name := page.metadata.template) and name not in map(_html_path, page.parent_navs):
+        node_path = None
     elif any(i.page_template for i in page.parent_navs):
         nav = next(i for i in reversed(page.parent_navs) if i.page_template)
         node_path = pathlib.Path(nav.resolved_file_path)

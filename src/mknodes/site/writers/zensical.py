@@ -17,12 +17,14 @@ from typing import TYPE_CHECKING, Any
 from mknodes.site import yamlconfig
 from mknodes.site.writers.base import GeneratedFolder, Writer
 from mknodes.utils import log
+from mknodes.utils.icons import bundled_icons_dir
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from mknodes.build import BuildOutput, NavItem, Script
+    from mknodes.rendering import Renderer
 
 
 logger = log.get_logger(__name__)
@@ -32,6 +34,10 @@ CONFIG_HEADER = """\
 # Regenerate with `mknodes generate`, build with `{engine} build -f {name}`.
 """
 DEFAULT_OVERRIDES_DIR = "overrides"
+EMOJI_EXTENSION = "pymdownx.emoji"
+EMOJI_OPTIONS = {"emoji_index", "emoji_generator"}
+# mkdocstrings and the plugins which enable it
+MKDOCSTRINGS_PLUGINS = {"mkdocstrings", "api-autonav", "autoapi", "mkdocs-autoapi"}
 EXCLUDED_DOCS = ("*.jinja", ".gitignore", ".mknodes-generated")
 
 
@@ -73,20 +79,6 @@ def to_iconify_key(icon: str) -> str | None:
         if icon.startswith(f"{folder}/"):
             return f"{prefix}:{icon.removeprefix(folder + '/')}"
     return None
-
-
-def bundled_icons_dir(package: str) -> pathlib.Path | None:
-    """Return the `.icons` folder of given theme package (None if not installed)."""
-    import importlib.util
-
-    try:
-        spec = importlib.util.find_spec(package)
-    except ImportError, ValueError:
-        return None
-    if spec is None or not spec.origin:
-        return None
-    path = pathlib.Path(spec.origin).parent / "templates" / ".icons"
-    return path if path.is_dir() else None
 
 
 def _fetch_svg(key: str) -> str | None:
@@ -233,6 +225,15 @@ def _normalize_extensions(value: Any) -> dict[str, Any]:
     return result
 
 
+def uses_mkdocstrings(config: dict[str, Any]) -> bool:
+    """Return whether given site config enables mkdocstrings (also via plugins adding it)."""
+    plugins = _normalize_extensions(config.get("plugins"))
+    extensions = _normalize_extensions(config.get("markdown_extensions"))
+    entries = [cfg for name, cfg in plugins.items() if name in MKDOCSTRINGS_PLUGINS]
+    entries += [cfg for name, cfg in extensions.items() if name.endswith(".mkdocstrings")]
+    return any(not isinstance(e, dict) or e.get("enabled", True) is not False for e in entries)
+
+
 def merge_markdown_extensions(
     configured: Any,
     required: dict[str, dict[str, Any]],
@@ -240,9 +241,13 @@ def merge_markdown_extensions(
     """Merge required extensions into the configured ones and return a config list."""
     if configured is None:
         configured = _zensical_default_extensions()
+        if required.get(EMOJI_EXTENSION):
+            configured.pop(EMOJI_EXTENSION, None)
     exts = _normalize_extensions(configured)
     for name, cfg in required.items():
         current = exts.get(name)
+        if name == EMOJI_EXTENSION and isinstance(current, dict) and EMOJI_OPTIONS & {*current}:
+            continue  # index and generator belong together, the ones of the user win
         if current is None or isinstance(current, yamlconfig.Tagged):
             exts[name] = cfg or current
         elif cfg:
@@ -284,6 +289,11 @@ class ZensicalWriter(Writer):
     """Python module running the engine (`python -m <module> build`)."""
     theme_package = "zensical_ui"
     """Package holding the theme's bundled icons (`templates/.icons`)."""
+
+    def get_renderer(self) -> Renderer:
+        renderer = super().get_renderer()
+        renderer.has_mkdocstrings = uses_mkdocstrings(self.source_config)
+        return renderer
 
     @property
     def source_config(self) -> dict[str, Any]:
@@ -366,8 +376,10 @@ class ZensicalWriter(Writer):
                 cfg[key] = value
         if "site_name" not in cfg and not src.get("site_name"):
             cfg["site_name"] = self.settings.project_dir.name
+        # The `docs-dir` / `generated-dir` settings are unknown to the engine.
         gen_dir = self.settings.resolved_generated_dir
-        if gen_dir.resolve() != self.settings.resolved_docs_dir.resolve():
+        engine_docs_dir = self.settings.project_dir / (src.get("docs_dir") or "docs")
+        if gen_dir.resolve() != engine_docs_dir.resolve():
             rel_docs = os.path.relpath(gen_dir, self.settings.project_dir)
             cfg["docs_dir"] = pathlib.Path(rel_docs).as_posix()
         if self.settings.site_dir:

@@ -13,7 +13,7 @@ from mknodes.build import fencecheck, pagetemplates
 from mknodes.build.output import BuildOutput, NavItem, Script, SiteMetadata, nav_from_dict
 from mknodes.jinja import rendercache
 from mknodes.mdlib import mdconverter
-from mknodes.utils import coroutines, diagnostics, log, resources
+from mknodes.utils import coroutines, diagnostics, icons, log, resources
 
 
 if TYPE_CHECKING:
@@ -27,6 +27,17 @@ logger = log.get_logger(__name__)
 
 # Folder (relative to the docs root) for CSS / JS / assets created by nodes.
 ASSETS_DIR = "assets"
+# Markdown extensions any node may need in the Material flavour (attributes of links /
+# images, Markdown in HTML, icons). `MkNode.get_resources()` lists the same for `to_html()`,
+# plus `pymdownx.magiclink`, which would change the hand-written text of sites.
+BASE_EXTENSIONS: dict[str, dict[str, object]] = {
+    "attr_list": {},
+    "md_in_html": {},
+    "pymdownx.emoji": {
+        "emoji_index": icons.site_twemoji,
+        "emoji_generator": icons.site_to_svg,
+    },
+}
 
 
 def _page_span(page: mk.MkPage) -> contextlib.AbstractContextManager[object]:
@@ -267,6 +278,8 @@ class DocBuilder:
         nav_resources = inputs.run_passes(render_navs)
 
         req = resources.Resources()
+        if self.renderer.name == "material":
+            req.markdown_extensions.update({k: dict(v) for k, v in BASE_EXTENSIONS.items()})
         owners: dict[str, mk.MkPage] = {}
         for page, result in zip(pages, results):
             if owners.setdefault(result.path, page) is not page:
