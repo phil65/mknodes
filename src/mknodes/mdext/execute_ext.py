@@ -22,22 +22,18 @@ Options:
 """
 
 from collections import defaultdict
-import contextlib
 from functools import partial
-from io import StringIO
 import logging
-import sys
-import threading
 import traceback
 from typing import TYPE_CHECKING, Any
 
 from markdown.extensions import Extension
 
-from mknodes.utils import diagnostics
+from mknodes.utils import diagnostics, stdout
 
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from io import StringIO
 
     from markdown import Markdown
 
@@ -47,69 +43,6 @@ logger = logging.getLogger(__name__)
 # Session storage for persistent globals across code blocks
 _sessions: dict[str, dict[str, Any]] = defaultdict(dict)
 _counter: int = 0
-_stdout_lock = threading.Lock()
-_stdout_proxy: _ThreadLocalStdout | None = None
-_stdout_refcount: int = 0
-
-
-class _ThreadLocalStdout:
-    """Proxy for `sys.stdout` routing writes to each thread's active capture buffer."""
-
-    def __init__(self, wrapped: Any) -> None:
-        self._wrapped = wrapped
-        self._local = threading.local()
-
-    def _target(self) -> Any:
-        stack: list[StringIO] | None = getattr(self._local, "stack", None)
-        return stack[-1] if stack else self._wrapped
-
-    def push(self, buffer: StringIO) -> None:
-        stack: list[StringIO] | None = getattr(self._local, "stack", None)
-        if stack is None:
-            stack = []
-            self._local.stack = stack
-        stack.append(buffer)
-
-    def pop(self) -> None:
-        stack: list[StringIO] | None = getattr(self._local, "stack", None)
-        if stack:
-            stack.pop()
-
-    def write(self, s: str) -> int:
-        return self._target().write(s)
-
-    def writelines(self, lines: Any) -> None:
-        self._target().writelines(lines)
-
-    def flush(self) -> None:
-        self._target().flush()
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._target(), name)
-
-
-@contextlib.contextmanager
-def _capture_stdout(buffer: StringIO) -> Generator[None]:
-    """Capture `sys.stdout` writes for the current thread without affecting other threads."""
-    global _stdout_proxy, _stdout_refcount
-    with _stdout_lock:
-        if _stdout_refcount == 0:
-            _stdout_proxy = _ThreadLocalStdout(sys.stdout)
-            sys.stdout = _stdout_proxy
-        assert _stdout_proxy is not None
-        _stdout_refcount += 1
-        proxy = _stdout_proxy
-    proxy.push(buffer)
-    try:
-        yield
-    finally:
-        proxy.pop()
-        with _stdout_lock:
-            _stdout_refcount -= 1
-            if _stdout_refcount == 0:
-                if sys.stdout is proxy:
-                    sys.stdout = proxy._wrapped
-                _stdout_proxy = None
 
 
 def _buffer_print(buffer: StringIO, *texts: Any, **kwargs: Any) -> None:
@@ -159,11 +92,9 @@ def _run_python(
     if extra_globals:
         exec_globals.update(extra_globals)
 
-    # Capture stdout for this thread only
-    buffer = StringIO()
-    exec_globals["print"] = partial(_buffer_print, buffer)
-
-    with _capture_stdout(buffer):
+    # Capture stdout for this block only
+    with stdout.capture_stdout() as buffer:
+        exec_globals["print"] = partial(_buffer_print, buffer)
         compiled = compile(code, filename="<exec>", mode="exec")
         exec(compiled, exec_globals)
 
