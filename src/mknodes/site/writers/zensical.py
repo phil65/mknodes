@@ -15,7 +15,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from mknodes.site import yamlconfig
-from mknodes.site.writers.base import GeneratedFolder, Writer, docs_files
+from mknodes.site.writers.base import MANIFEST_NAMES, GeneratedFolder, Writer, docs_files
 from mknodes.utils import log
 from mknodes.utils.icons import bundled_icons_dir
 
@@ -38,7 +38,7 @@ EMOJI_EXTENSION = "pymdownx.emoji"
 EMOJI_OPTIONS = {"emoji_index", "emoji_generator"}
 # mkdocstrings and the plugins which enable it
 MKDOCSTRINGS_PLUGINS = {"mkdocstrings", "api-autonav", "autoapi", "mkdocs-autoapi"}
-EXCLUDED_DOCS = ("*.jinja", ".gitignore", ".mknodes-generated")
+EXCLUDED_DOCS = ("*.jinja", *MANIFEST_NAMES)
 
 
 ICON_SETS = {
@@ -305,8 +305,9 @@ class ZensicalWriter(Writer):
         mirror = gen_dir.resolve() != docs_dir.resolve()
         folder = GeneratedFolder(gen_dir, owned=mirror)
         if mirror:
-            folder.check([*output.files, *docs_files(docs_dir, folder)])
-            self._mirror_docs(docs_dir, folder, output)
+            folder.check([*output.files, *docs_files(docs_dir, folder, MANIFEST_NAMES)])
+            # (the generated folder has a manifest with one of the names)
+            self._mirror_docs(docs_dir, folder, output, exclude=MANIFEST_NAMES)
         icons = IconResolver(fetch=self._fetch_icon, bundled=bundled_icons_dir(self.theme_package))
         pages = {path: icons.update_page(md) for path, md in output.pages.items()}
         social = icons.update_social(output.metadata.social)

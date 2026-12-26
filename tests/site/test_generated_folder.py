@@ -142,3 +142,17 @@ def test_incomplete_line_in_the_manifest(tmp_path: pathlib.Path):
     folder.finish()
     assert GeneratedFolder(tmp_path).previous == {"b.md"}
     assert not (tmp_path / "a.md").exists()  # not generated anymore
+
+
+@pytest.mark.parametrize("name", [".gitignore", ".mknodes-generated"])
+@pytest.mark.parametrize(("engine", "folder"), dict.fromkeys(i[:2] for i in OWNED))
+def test_docs_with_a_file_named_like_the_manifest(
+    project: pathlib.Path, engine: str, folder: str, name: str
+):
+    """The generated folder keeps its own manifest, so the next run knows its files."""
+    (project / "docs" / name).write_text("*.tmp\n")
+    _write(project, engine, folder, "first")
+    files = _files(project / folder)
+    _write(project, engine, folder, "second")
+    assert _files(project / folder).keys() == files.keys()
+    assert b"*.tmp" not in b"".join(files.values())
