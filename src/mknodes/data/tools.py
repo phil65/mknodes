@@ -2,8 +2,9 @@ import dataclasses
 import tomllib
 from typing import TYPE_CHECKING, Any, Self
 
+from upathtools import to_upath
+
 from mknodes import paths
-from mknodes.utils import pathhelpers
 
 
 if TYPE_CHECKING:
@@ -13,6 +14,12 @@ if TYPE_CHECKING:
 
     from mknodes.info import folderinfo
     from mknodes.info.folderinfo import FolderInfo
+
+
+def _find_in_folder(filename: str, folder: folderinfo.FolderInfo) -> upath.UPath | None:
+    """Return `folder.path / filename` if it exists (never walks parent folders)."""
+    path = to_upath(folder.path) / filename
+    return path if path.exists() else None
 
 
 @dataclasses.dataclass
@@ -41,8 +48,8 @@ class Tool:
                 self.cfg["content"] = self.get_config(folder)
                 return True
             if cfg["type"] in {"inifile", "yamlfile", "tomlfile", "jsonfile"}:
-                path = pathhelpers.find_cfg_for_folder(cfg["filename"], folder.path)
-                if bool(path):
+                path = _find_in_folder(cfg["filename"], folder)
+                if path is not None:
                     self.cfg = cfg
                     self.cfg["syntax"] = cfg["type"].replace("file", "")
                     self.cfg["content"] = self.get_config(folder)
@@ -60,7 +67,7 @@ class Tool:
                 dct = folder.pyproject.tool.get_section(cfg["section"])
                 return dct.serialize("toml")
             if cfg["type"] in {"inifile", "yamlfile", "tomlfile", "jsonfile"}:  # noqa: SIM102
-                if p := pathhelpers.find_cfg_for_folder(cfg["filename"], folder.path):
+                if p := _find_in_folder(cfg["filename"], folder):
                     return p.read_text(encoding="utf-8")
         return None
 

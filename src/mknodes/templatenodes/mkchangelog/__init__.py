@@ -2,9 +2,7 @@
 # when a changelog gets built.
 __lazy_modules__ = ["git_changelog"]
 
-import contextlib
 import functools
-import io
 import threading
 
 from typing import Any, Literal, TYPE_CHECKING
@@ -13,7 +11,7 @@ import git_changelog
 
 from mknodes import inputs
 from mknodes.basenodes import mktext
-from mknodes.utils import helpers, log, resources
+from mknodes.utils import helpers, log, resources, stdout
 
 if TYPE_CHECKING:
     import os
@@ -43,9 +41,9 @@ def get_changelog(
         sections: Optionally filter sections
         filter_commits: The Git revision-range used to filter commits in git-log.
     """
-    # git-changelog writes to `sys.stdout` (swapped by redirect_stdout, process-wide):
-    # one changelog at a time, the resolve phase builds them in worker threads.
-    with _LOCK, contextlib.redirect_stdout(io.StringIO()):
+    # git-changelog writes to `sys.stdout`. One changelog at a time, the resolve phase
+    # builds them in worker threads.
+    with _LOCK, stdout.capture_stdout():
         try:
             _changelog, text = git_changelog.build_and_render(
                 repository=repository,

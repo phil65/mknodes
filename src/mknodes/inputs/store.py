@@ -192,6 +192,7 @@ class InputStore:
         self._errors: dict[tuple[str, str], Exception] = {}
         self._lock = threading.Lock()
         self._loaded: dict[str, Any] = {}
+        self._foreign = False  # the lock file has another format version
         if self.lock_path and self.lock_path.is_file():
             self.load()
 
@@ -208,6 +209,7 @@ class InputStore:
         assert self.lock_path
         data = json.loads(self.lock_path.read_text(encoding="utf-8"))
         if (version := data.get("version")) != LOCK_VERSION:
+            self._foreign = True
             logger.warning("Ignoring lock file %s (version %s)", self.lock_path, version)
             return
         for kind, items in data.get("inputs", {}).items():
@@ -248,6 +250,10 @@ class InputStore:
             Whether the file was written.
         """
         if self.lock_path is None or self.mode == "offline":
+            return False
+        if self._foreign and self.lock_path.exists():
+            msg = "Not overwriting lock file %s of another version of MkNodes (delete it for a new one)"
+            logger.warning(msg, self.lock_path)
             return False
         data = self.to_lock_data()
         if not data["inputs"] and not self.lock_path.exists():
