@@ -94,7 +94,8 @@ class MkDefinitionList(mkcontainer.MkContainer):
 
     def to_md_unprocessed(self) -> str:
         items = [f"{k}\n:   {compat.do_indent(str(v))}\n" for k, v in self.data.items()]
-        return "".join(items)
+        # Without a blank line, a term would belong to the definition above.
+        return "\n".join(items)
 
 
 if __name__ == "__main__":

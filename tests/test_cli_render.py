@@ -1,7 +1,10 @@
 """The `mknodes render` / `render-folder` commands."""
 
+import os
+import sys
 from typing import TYPE_CHECKING
 
+import pytest
 from typer.testing import CliRunner
 
 from mknodes.cli import cli
@@ -66,3 +69,36 @@ def test_render_folder_missing_input(tmp_path: pathlib.Path):
         cli, ["render-folder", "-i", str(tmp_path / "nope"), "-o", str(tmp_path / "out")]
     )
     assert result.exit_code == 1
+
+
+@pytest.fixture
+def project(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
+    for name in [name for name in os.environ if name.startswith("GIT_")]:  # set by git hooks
+        monkeypatch.delenv(name)
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "demo-x"\nversion = "0.1"\n')
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pages").mkdir()
+    text = "Name: {{ metadata.distribution_name }}\n"
+    (tmp_path / "pages" / "page.md").write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def test_render_with_project_of_current_folder(project: pathlib.Path):
+    result = runner.invoke(cli, ["render", "-i", "pages/page.md"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "Name: demo-x\n"
+    result = runner.invoke(cli, ["render-folder", "-i", "pages", "-o", "out"])
+    assert result.exit_code == 0, result.output
+    assert (project / "out" / "page.md").read_text(encoding="utf-8") == "Name: demo-x\n"
+
+
+def test_render_in_project_which_cannot_be_imported(
+    project: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    package = project / "src" / "demo_x"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("import no_such_module_y\n")
+    result = runner.invoke(cli, ["render", "-i", "pages/page.md"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "Name: \n"

@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any
 
 from mknodes.navs import mknav
 from mknodes.pages import mkpage
-from mknodes.utils import log, reprhelpers
+from mknodes.utils import classhelpers, log, reprhelpers
 
 
 if TYPE_CHECKING:
@@ -63,25 +63,19 @@ class MkCliNav(mknav.MkNav):
         if self._cli_info is not None:
             return self._cli_info
 
-        import importlib
-
         import clinspector
 
         match self.target:
             case str():
                 module, command = self.target.split(":")
-                mod = importlib.import_module(module)
+                mod = classhelpers.load_module(module)
                 instance = getattr(mod, command)
                 self._cli_info = clinspector.get_cmd_info(instance, command=self.prog_name)
             case None:
-                if cli_eps := self.ctx.metadata.entry_points.get_group("console_scripts"):
-                    module, command = cli_eps[0].value.split(":")
-                    prog_name = self.prog_name or cli_eps[0].name
-                    mod = importlib.import_module(module)
-                    instance = getattr(mod, command)
-                    self._cli_info = clinspector.get_cmd_info(instance, command=prog_name)
-                else:
-                    return None
+                from mknodes.info import packageinfo
+
+                instance = packageinfo.load_command(self.ctx.metadata.entry_points)
+                self._cli_info = clinspector.get_cmd_info(instance, command=self.prog_name)
             case _:
                 self._cli_info = clinspector.get_cmd_info(self.target, command=self.prog_name)
 
@@ -94,11 +88,8 @@ class MkCliNav(mknav.MkNav):
 
         children: list[mknav.MkNav | mkpage.MkPage] = []
 
-        # Create index page with command overview
-        index_page = self._create_index_page()
-        self.index_page = index_page
-
         # Create pages/navs for subcommands
+        paths: dict[str, str] = {}
         for name, subcmd_info in self.cli_info.subcommands.items():
             if subcmd_info.hidden and not self.show_hidden:
                 continue
@@ -122,11 +113,21 @@ class MkCliNav(mknav.MkNav):
                 page = self._create_command_page(name, subcmd_info)
                 self.nav.register(page)
                 children.append(page)
+                paths[name] = page.path
+
+        # Create index page with command overview
+        index_page = self._create_index_page(paths)
+        self.index_page = index_page
 
         return [*children, index_page]
 
-    def _create_index_page(self) -> mkpage.MkPage:
-        """Create index page with command table."""
+    def _create_index_page(self, paths: dict[str, str]) -> mkpage.MkPage:
+        """Create index page with command table.
+
+        Args:
+            paths: Command name -> path of its page (not the same: `build-docs`,
+                   `build_docs.md`)
+        """
         import mknodes as mk
 
         title = self._section_name or (self.cli_info.name if self.cli_info else "CLI")
@@ -156,7 +157,7 @@ class MkCliNav(mknav.MkNav):
                     continue
                 # Use folder path for nested navs, .md for leaf pages
                 has_subcommands = self.recursive and subcmd.subcommands
-                link_path = f"{name}/" if has_subcommands else f"{name}.md"
+                link_path = f"{name}/" if has_subcommands else paths[name]
                 table_data.append({
                     "Command": f"[`{name}`]({link_path})",
                     "Description": subcmd.description or "",

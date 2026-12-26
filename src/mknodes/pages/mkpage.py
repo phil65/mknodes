@@ -73,6 +73,8 @@ class MkPage(mkcontainer.MkContainer):
         """
         super().__init__(**kwargs)
         self._path = str(path) if path else None
+        self._file_name: str | None = None
+        """File name set by the build (another page has the path of the page)."""
         self._edit_path = edit_path
         self._is_index = is_index
         self._is_homepage = is_homepage
@@ -134,12 +136,15 @@ class MkPage(mkcontainer.MkContainer):
             return f"{prefix}index.md"
         if self._is_index:
             return "index.md"
+        if self._file_name:
+            return self._file_name
         path = self._path.removesuffix(".md") if self._path else self.metadata.title
         return textfilters.slugify(path or "") + ".md"
 
     @path.setter
     def path(self, value: str | None) -> None:
         self._path = value
+        self._file_name = None
 
     @property
     def edit_url(self) -> str:

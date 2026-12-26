@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import sys
+from typing import TYPE_CHECKING
 
 import typer as t
 
@@ -10,8 +11,13 @@ from mknodes.cli.app import REPO_CMDS, REPO_HELP, cli, quiet_option, verbose_opt
 from mknodes.utils import log
 
 
+if TYPE_CHECKING:
+    from mknodes.jinja.nodeenvironment import NodeEnvironmentBase
+
+
 logger = log.get_logger(__name__)
 
+PROJECT_HELP = f"{REPO_HELP} Default: the current folder if it contains a `pyproject.toml`."
 INPUT_HELP = "Input markdown file to render (use - for stdin)."
 INPUT_DIR_HELP = "Input directory containing files to render."
 OUTPUT_FILE_HELP = "Output file (use - for stdout, default)."
@@ -27,11 +33,31 @@ GLOB_CMDS = "-g", "--glob"
 WORKERS_CMDS = "-w", "--workers"
 
 
+def _create_nav(repo_url: str | None) -> mk.MkNav:
+    """Return a nav with the context of given project (else of the one in the cwd)."""
+    if repo_url:
+        return mk.MkNav.with_context(repo_url=repo_url)
+    if Path("pyproject.toml").is_file():
+        try:
+            return mk.MkNav.with_context()
+        except Exception as e:  # noqa: BLE001  (e.g. a package which can't be imported)
+            logger.warning("No project information available: %r", e)
+    return mk.MkNav()
+
+
+def _render_text(env: NodeEnvironmentBase, text: str) -> str:
+    from mknodes import inputs
+
+    rendered = inputs.run_passes(lambda: env.render_string(text))
+    # Templates drop the last line break.
+    return f"{rendered}\n" if text.endswith("\n") and not rendered.endswith("\n") else rendered
+
+
 @cli.command()
 def render(
     input_file: str = t.Option(..., *INPUT_CMDS, help=INPUT_HELP),
     output_file: str = t.Option("-", *OUTPUT_FILE_CMDS, help=OUTPUT_FILE_HELP),
-    repo_url: str | None = t.Option(None, *REPO_CMDS, help=REPO_HELP, show_default=False),
+    repo_url: str | None = t.Option(None, *REPO_CMDS, help=PROJECT_HELP, show_default=False),
     _verbose: bool = verbose_option(),
     _quiet: bool = quiet_option(),
 ) -> None:
@@ -48,7 +74,6 @@ def render(
 
 def _render(input_file: str, output_file: str, repo_url: str | None) -> None:
     """Implementation of the render command."""
-    from mknodes import inputs
     from mknodes.jinja import nodeenvironment
 
     # Read input
@@ -64,13 +89,13 @@ def _render(input_file: str, output_file: str, repo_url: str | None) -> None:
     logger.info("Rendering markdown with Jinja macros...")
 
     # Create a page to hold the content and provide context
-    nav = mk.MkNav.with_context(repo_url=repo_url) if repo_url else mk.MkNav()
+    nav = _create_nav(repo_url)
 
     page = nav.add_page("render", is_index=True)
     env = nodeenvironment.create_node_environment(page)
 
     # Render the content
-    rendered = inputs.run_passes(lambda: env.render_string(content))
+    rendered = _render_text(env, content)
 
     # Write output
     if output_file == "-":
@@ -84,7 +109,7 @@ def _render(input_file: str, output_file: str, repo_url: str | None) -> None:
 def render_folder(
     input_dir: Path = t.Option(..., *INPUT_CMDS, help=INPUT_DIR_HELP),  # noqa: B008
     output_dir: Path = t.Option(..., *OUTPUT_CMDS, help=OUTPUT_DIR_HELP),  # noqa: B008
-    repo_url: str | None = t.Option(None, *REPO_CMDS, help=REPO_HELP, show_default=False),
+    repo_url: str | None = t.Option(None, *REPO_CMDS, help=PROJECT_HELP, show_default=False),
     glob: str = t.Option("**/*.md", *GLOB_CMDS, help=GLOB_HELP),
     copy_other: bool = t.Option(True, "--copy-other/--no-copy-other", help=COPY_OTHER_HELP),
     workers: int | None = t.Option(None, *WORKERS_CMDS, help=WORKERS_HELP),
@@ -115,7 +140,6 @@ def _render_folder(
     from concurrent.futures import ThreadPoolExecutor
     import shutil
 
-    from mknodes import inputs
     from mknodes.jinja import nodeenvironment
 
     if not input_dir.exists():
@@ -127,7 +151,7 @@ def _render_folder(
         raise SystemExit(1)
 
     # Create context for rendering
-    nav = mk.MkNav.with_context(repo_url=repo_url) if repo_url else mk.MkNav()
+    nav = _create_nav(repo_url)
     page = nav.add_page("render", is_index=True)
     env = nodeenvironment.create_node_environment(page)
 
@@ -148,7 +172,7 @@ def _render_folder(
         dest.parent.mkdir(parents=True, exist_ok=True)
 
         content = src.read_text(encoding="utf-8")
-        rendered = inputs.run_passes(lambda: env.render_string(content))
+        rendered = _render_text(env, content)
         dest.write_text(rendered, encoding="utf-8")
         logger.debug("Rendered: %s -> %s", src, dest)
 

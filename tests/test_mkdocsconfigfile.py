@@ -23,5 +23,22 @@ def test_update_mknodes_section(tmp_path, entry: str):
     assert section["clone_depth"] == DEPTH
 
 
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        ("- mkdocstrings", {}),
+        ("- mkdocstrings:", {}),
+        ("- mkdocstrings: {handlers: {python: }}", {}),
+        ("- mkdocstrings: {handlers: {python: {paths: [src]}}}", {"paths": ["src"]}),
+    ],
+)
+def test_mkdocstrings_config(tmp_path, entry: str, expected: dict[str, object]):
+    path = tmp_path / "mkdocs.yml"
+    path.write_text(f"plugins:\n  - search\n  - mknodes\n  {entry}\n")
+    cfg = mkdocsconfigfile.MkDocsConfigFile(path)
+    assert dict(cfg.mkdocstrings_config) == expected
+    assert dict(cfg.mknodes_config) == {}
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

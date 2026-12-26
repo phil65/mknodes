@@ -43,6 +43,11 @@ class MkTemplatePage(TemplateRenderMixin, mkpage.MkPage):
             variables=self.extra_variables,
         )
 
+    def __bool__(self) -> bool:
+        """A page isn't empty if its template gives text, nodes are not needed for that."""
+        result = self.get_render_result()
+        return bool(result.children or result.markdown.strip())
+
     def get_items(self):
         return self.get_render_result().children
 
@@ -61,6 +66,7 @@ class MkTemplatePage(TemplateRenderMixin, mkpage.MkPage):
         if not path or not url or not pathlib.Path(path).is_relative_to(repo_path):
             return None
         rel_path = pathlib.Path(path).relative_to(repo_path).as_posix()
+        rel_path = self.ctx.git.get_path(rel_path)
         branch = self.ctx.git.main_branch or "main"
         return f"{url.rstrip('/')}/blob/{branch}/{rel_path}"
 

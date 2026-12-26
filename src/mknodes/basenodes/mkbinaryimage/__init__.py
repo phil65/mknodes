@@ -1,4 +1,6 @@
+import hashlib
 import os
+import pathlib
 
 import upath
 
@@ -60,6 +62,22 @@ class MkBinaryImage(mkimage.MkImage):
             **kwargs,
         )
         self.data = data
+
+    @property
+    def path(self) -> str:
+        """The file name. A different image with the same name gets another one.
+
+        The first image of the section with a name keeps it, the names of others contain a
+        hash of their data (`logo_1a2b3c4d.png`).
+        """
+        name = pathlib.PurePath(self._path).name
+        data = self.data.encode() if isinstance(self.data, str) else self.data
+        digest = hashlib.sha256(data).hexdigest()[:8]
+        key = "/".join([*self.resolved_parts, name])
+        if self.root._image_names.setdefault(key, digest) == digest:
+            return name
+        path = pathlib.PurePath(name)
+        return f"{path.stem}_{digest}{path.suffix}"
 
     @property
     def files(self) -> dict[str, str | bytes]:

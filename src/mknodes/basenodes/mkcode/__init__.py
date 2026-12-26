@@ -3,7 +3,6 @@ import re
 import textwrap
 import types
 
-from jinjarope import textfilters
 from typing import TYPE_CHECKING, Any, Self
 
 from upathtools import to_upath
@@ -21,6 +20,14 @@ logger = log.get_logger(__name__)
 
 # Backtick fences inside the code (the code block's own fence must be longer).
 INNER_FENCE_RE = re.compile(r"^[ \t]*(`{3,})", re.MULTILINE)
+
+
+def _quote(value: str) -> str:
+    """Quote the value of an attribute (attribute lists have no escape sequences)."""
+    value = value.replace("\n", " ")
+    if "'" not in value:
+        return f"'{value}'"
+    return '"{}"'.format(value.replace('"', "'"))
 
 
 class MkCode(mkcontainer.MkContainer):
@@ -102,7 +109,7 @@ class MkCode(mkcontainer.MkContainer):
             attrs["hl_lines"] = sub
         if not classes and not attrs:
             return ""
-        attr_str = " ".join(f"{k}={v!r}" for k, v in attrs.items())
+        attr_str = " ".join(f"{k}={_quote(v)}" for k, v in attrs.items())
         if attr_str:
             attr_str = " " + attr_str
         return f"{{{classes}{attr_str}}}"
@@ -201,15 +208,17 @@ class MkCode(mkcontainer.MkContainer):
             kwargs: Keyword arguments passed to MkCode ctor
         """
         code = inspecthelpers.get_source(obj)
+        body_offset = 0
         if extract_body:
             if not callable(obj):
                 msg = "Can only extract body from Functions, Methods and classes"
                 raise TypeError(msg)
-            code = textfilters.extract_body(code)
+            code, body_offset = inspecthelpers.extract_body(code)
         code = textwrap.dedent(code) if dedent else code
         code_title = title if title is not None else classhelpers.get_code_name(obj)
         hl_lines = None
         lines, start_line = inspecthelpers.get_source_lines(obj)
+        start_line += body_offset
         if isinstance(obj, types.ModuleType):
             start_line += 1
         if highlight_caller and (frame := inspect.currentframe()) and frame.f_back:

@@ -1,17 +1,14 @@
 """Paths, nav entries, templates and resources of the pages of a build."""
 
 import logging
-from typing import TYPE_CHECKING
 
 import jinjarope
+import pytest
 
 import mknodes as mk
 from mknodes.build import DocBuilder, NavItem
+from mknodes.build.builder import BASE_EXTENSIONS
 from mknodes.info import contexts
-
-
-if TYPE_CHECKING:
-    import pytest
 
 
 def test_pages_with_the_same_path_are_all_written(caplog: pytest.LogCaptureFixture):
@@ -169,8 +166,44 @@ def test_resources_of_footnotes():
     assert "footnotes" in output.page_resources["page.md"].markdown_extensions
 
 
-def test_no_additional_resources_without_notes():
+def test_only_base_extensions_without_notes():
     nav = mk.MkNav()
     page = nav.add_page("Page")
     page += "text"
-    assert DocBuilder().build(nav).markdown_extensions == {}
+    assert DocBuilder().build(nav).markdown_extensions == BASE_EXTENSIONS
+    assert DocBuilder(flavor="github").build(nav).markdown_extensions == {}
+
+
+def test_template_name_of_page_wins_over_nav_template():
+    root = mk.MkNav()
+    root.page_template.announcement_bar = "News"
+    root.add_page("Landing", template="home.html")
+    page = root.add_nav("Nav").add_page("Page")
+    for _ in range(2):
+        output = DocBuilder().build(root)
+        assert "\ntemplate: home.html\n" in output.pages["landing.md"]
+        assert "\ntemplate: SUMMARY.html\n" in output.pages["Nav/page.md"]
+    page.template.announcement_bar = "Other"
+    page.metadata.template = "home.html"
+    assert "\ntemplate: Nav/page.html\n" in DocBuilder().build(root).pages["Nav/page.md"]
+
+
+@pytest.mark.parametrize("title", ["Main", "Base", "404"])
+def test_page_templates_do_not_replace_theme_templates(title: str):
+    root = mk.MkNav()
+    page = root.add_page(title)
+    page.template.announcement_bar = "hello"
+    section = root.add_nav("Partials")
+    section.page_template.announcement_bar = "section"
+    section.add_page("Header").template.announcement_bar = "page"
+    output = DocBuilder().build(root)
+    name = f"mknodes/{title.lower()}.html"
+    assert output.templates.keys() == {
+        name,
+        "mknodes/Partials/SUMMARY.html",
+        "mknodes/Partials/header.html",
+    }
+    assert '{% extends "main.html" %}' in output.templates[name]
+    assert f"\ntemplate: {name}\n" in output.pages[f"{title.lower()}.md"]
+    extends = '{% extends "mknodes/Partials/SUMMARY.html" %}'
+    assert extends in output.templates["mknodes/Partials/header.html"]

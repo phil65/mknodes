@@ -18,11 +18,11 @@ def invalidate_all() -> None:
     _epoch += 1
 
 
-type CacheKey = tuple[type, str, bool, bool]
+type CacheKey = tuple[type, str, bool, bool, bool]
 
 
 def cache_key() -> CacheKey:
-    """Key for renders: active renderer (class + settings), Jinja pass follows, page URLs.
+    """Key for renders: active renderer (class + settings), mkdocstrings, Jinja pass, page URLs.
 
     Renderers with settings (`MdbookRenderer(admonish=True)`) show them in their repr.
     """
@@ -30,6 +30,7 @@ def cache_key() -> CacheKey:
     return (
         type(renderer),
         repr(renderer),
+        renderer.has_mkdocstrings,
         rendering.in_jinja_pass(),
         rendering.needs_page_urls(),
     )

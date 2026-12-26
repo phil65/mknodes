@@ -64,15 +64,19 @@ class MkCommentedCode(mktemplate.MkTemplate):
         mode = ""
         line_num = self.linenums or 0
         for i, line in enumerate(self.code.split("\n"), start=line_num):
-            if not line.strip() or line.rstrip().endswith("##"):
+            if line.rstrip().endswith("##"):
+                continue
+            if not line.strip():
+                if mode == "code":  # keeps the line numbers right
+                    lines.append("")
                 continue
             if line.strip().startswith("#"):
                 if mode == "code":
-                    code = "\n".join(lines)
+                    code = "\n".join(lines).rstrip("\n")
                     yield Section(mode, code, start_line=line_num if self.linenums else None)
                     lines = []
                     line_num = i
-                lines.append(line.strip().removeprefix("#")[1:])
+                lines.append(line.strip().removeprefix("#").removeprefix(" "))
                 mode = "comment"
             elif not line.strip().startswith("#"):
                 if mode == "comment":
@@ -83,7 +87,7 @@ class MkCommentedCode(mktemplate.MkTemplate):
                 lines.append(line)
                 mode = "code"
         if mode == "code":
-            code = "\n".join(lines)
+            code = "\n".join(lines).rstrip("\n")
             yield Section("code", code, start_line=line_num if self.linenums else None)
         elif mode == "comment":
             text = "\n".join(lines)

@@ -9,6 +9,7 @@ from mknodes.basenodes.mkshowcase import MkShowcase
 from mknodes.navs import router
 from mknodes.nodemods import modmanager, parallax
 from mknodes.pages import metadata, pagetemplate
+from mknodes.utils import inspecthelpers
 
 
 def test_binary_image_file_path_is_relative():
@@ -277,3 +278,29 @@ def test_cli_doc_dynamic_default():
     markdown = mk.MkCliDoc(cmd).to_markdown()
     assert "**Default:** (dynamic)" in markdown
     assert "<function" not in markdown
+
+
+@pytest.mark.parametrize(
+    ("source", "body", "offset"),
+    [
+        ("def f(a):\n    x = 1\n\n    return x\n", "    x = 1\n\n    return x", 1),
+        ("@a(\n  1)\nasync def f(\n    a: int = 1,\n) -> int:  # x\n    pass\n", "    pass", 5),
+        ("    def f(self):\n        '''Doc\nstring'''\n", "        '''Doc\nstring'''", 1),
+        ("def f():\n    # one\n\n    # two\n    pass", "    # one\n\n    # two\n    pass", 1),
+        ("def f(): return 1\n", "return 1", 0),
+        ("class A:\n    @b\n    def c(self): ...\n", "    @b\n    def c(self): ...", 1),
+    ],
+)
+def test_extract_body(source: str, body: str, offset: int):
+    assert inspecthelpers.extract_body(source) == (body, offset)
+
+
+def test_code_of_body():
+    import textwrap
+
+    node = mk.MkCode.for_object(textwrap.indent, extract_body=True)
+    full = mk.MkCode.for_object(textwrap.indent)
+    lines = node.get_text().splitlines()
+    assert lines[0].startswith('"""Adds')
+    assert len(lines) == len(full.get_text().splitlines()) - 1
+    assert node.linenums == full.linenums + 1

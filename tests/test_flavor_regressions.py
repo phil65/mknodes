@@ -17,7 +17,7 @@ def test_html_block_keeps_wrapper_element(flavor: str):
     block = mk.MkHtmlBlock('<img src="a.png">', block_type="picture", attributes={"id": "x"})
     md = block.to_markdown(flavor=flavor)
     if flavor == "material":
-        assert md == '/// html | picture\n    id: x\n\n<img src="a.png">\n///\n'
+        assert md == '/// html | picture\n    attrs: {"id": "x"}\n\n<img src="a.png">\n///\n'
     else:
         assert md == '<picture id="x">\n<img src="a.png">\n</picture>'
 

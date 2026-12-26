@@ -26,7 +26,7 @@ mk.MkCliDoc(parser)
 
 [fragments]
 param_template = """
-{{ param.opt_str | MkHeader(level=3) }}
+{{ (param.opt_str or param.name) | MkHeader(level=3) }}
 
 {% if param.required %}
 {{ "REQUIRED" | md_style(bold=True) }}

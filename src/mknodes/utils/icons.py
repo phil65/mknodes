@@ -1,10 +1,14 @@
 import functools
+import glob
+import importlib.util
+import os
+import pathlib
 from typing import TYPE_CHECKING, Any
 import xml.etree.ElementTree as ET
 
 from jinjarope import icons
 
-from mknodes.utils import iconcache
+from mknodes.utils import diagnostics, iconcache, log
 
 
 if TYPE_CHECKING:
@@ -12,6 +16,8 @@ if TYPE_CHECKING:
 
     import markdown
 
+
+logger = log.get_logger(__name__)
 
 SOCIAL_ICONS = {
     "matrix.to": "fa-brands:gitter",
@@ -51,14 +57,15 @@ def icon_for_url(url: str, default: str | None = None) -> str | None:
 def _patch_index_with_sets(_icon_sets: Sequence[str]) -> dict[str, Any]:
     from pymdownx import twemoji_db
 
-    index = {"name": "twemoji", "emoji": twemoji_db.emoji, "aliases": twemoji_db.aliases}
+    # A copy: the site engines put their own icons into the same dictionary.
+    index = {"name": "twemoji", "emoji": dict(twemoji_db.emoji), "aliases": twemoji_db.aliases}
     # icon_index = _get_pyconify_icon_index(*icon_sets)
     icon_index = icons.load_icon_index()
     index["emoji"].update(icon_index)
     return index
 
 
-def twemoji(options: dict[str, Any], md: markdown.Markdown) -> dict[str, Any]:
+def twemoji(options: dict[str, Any], md: markdown.Markdown | None) -> dict[str, Any]:
     """Provide a copied Twemoji index with additional codes for Pyconify icons.
 
     Used for pymdownx.emoji.
@@ -100,6 +107,83 @@ def to_svg(
     svg_path = md.inlinePatterns["emoji"].emoji_index["emoji"][shortname]["path"]  # ty: ignore[missing-attribute]
     assert isinstance(svg_path, str)
     svg = iconcache.get_icon_svg(svg_path)
+    el.text = md.htmlStash.store(svg)
+    return el
+
+
+def bundled_icons_dir(package: str) -> pathlib.Path | None:
+    """Return the `.icons` folder of given theme package (None if not installed)."""
+    try:
+        spec = importlib.util.find_spec(package)
+    except ImportError, ValueError:
+        return None
+    if spec is None or not spec.origin:
+        return None
+    path = pathlib.Path(spec.origin).parent / "templates" / ".icons"
+    return path if path.is_dir() else None
+
+
+@functools.cache
+def _get_site_index(custom_icons: tuple[str, ...]) -> dict[str, Any]:
+    base = twemoji({}, None)
+    index = {**base, "emoji": dict(base["emoji"])}
+    themes = [bundled_icons_dir(package) for package in ("zensical_ui", "material")]
+    folders = [*custom_icons, *(str(path) for path in themes if path)]
+    for folder in reversed(folders):  # the first folder wins
+        # Thousands of files: relative paths as strings are much faster than `rglob`.
+        for file in glob.iglob("**/*.svg", root_dir=folder, recursive=True):  # noqa: PTH207
+            name = f":{file.removesuffix('.svg').replace(os.sep, '-')}:"
+            if "unicode" not in index["emoji"].get(name, {}):
+                index["emoji"][name] = {"name": name, "path": f"{folder}{os.sep}{file}"}
+    return index
+
+
+def site_twemoji(options: dict[str, Any], md: markdown.Markdown | None) -> dict[str, Any]:
+    """Like `twemoji`, plus the icons of the theme and the `custom_icons` folders.
+
+    Used for pymdownx.emoji by the site engines. Icons of the theme are read from its
+    files, so they look the same as without MkNodes and don't need the network.
+    """
+    return _get_site_index(tuple(options.get("custom_icons", [])))
+
+
+def site_to_svg(
+    index: str,
+    shortname: str,
+    alias: str,
+    uc: str | None,
+    alt: str,
+    title: str,
+    category: str,
+    options: dict[str, str],
+    md: markdown.Markdown,
+) -> ET.Element[str] | str:
+    """Return the element for an icon of `site_twemoji`.
+
+    Used for pymdownx.emoji by the site engines. An icon which can't be fetched
+    stays text and gets reported instead of stopping the build.
+    """
+    from pymdownx import emoji
+
+    from mknodes import inputs
+
+    if uc is not None:
+        el = emoji.to_svg(index, shortname, alias, uc, alt, title, category, options, md)
+        el.set("aria-hidden", "true")
+        return el
+    path = md.inlinePatterns["emoji"].emoji_index["emoji"][shortname]["path"]  # ty: ignore[missing-attribute]
+    try:
+        if path.endswith(".svg"):
+            svg = pathlib.Path(path).read_text(encoding="utf-8")
+        else:
+            svg = iconcache.get_icon_svg(path)
+    except inputs.InputPendingError, inputs.MissingInputError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        msg = f"Could not get icon {shortname}: {diagnostics.describe_exception(e)}"
+        diagnostics.report("icon", msg, page=diagnostics.page_of(md))
+        return shortname
+    el = ET.Element("span", {"class": options.get("classes", index), "aria-hidden": "true"})
     el.text = md.htmlStash.store(svg)
     return el
 

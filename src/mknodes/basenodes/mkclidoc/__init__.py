@@ -1,7 +1,7 @@
 from typing import Any, TYPE_CHECKING
 
 from mknodes.templatenodes import mktemplate
-from mknodes.utils import log
+from mknodes.utils import classhelpers, log
 
 import clinspector
 
@@ -53,22 +53,17 @@ class MkCliDoc(mktemplate.MkTemplate):
 
     @property
     def info(self) -> clinspector.CommandInfo | None:
-        import importlib
-
         match self.target:
             case str():
                 module, command = self.target.split(":")
                 prog_name = self.prog_name
-                mod = importlib.import_module(module)
+                mod = classhelpers.load_module(module)
                 instance = getattr(mod, command)
             case None:
-                if cli_eps := self.ctx.metadata.entry_points.get_group("console_scripts"):
-                    module, command = cli_eps[0].value.split(":")
-                    prog_name = cli_eps[0].name
-                    mod = importlib.import_module(module)
-                    instance = getattr(mod, command)
-                else:
-                    return None
+                from mknodes.info import packageinfo
+
+                instance = packageinfo.load_command(self.ctx.metadata.entry_points)
+                prog_name = self.prog_name
             case _:
                 instance = self.target
                 prog_name = self.prog_name

@@ -1,3 +1,4 @@
+import fnmatch
 import os
 import re
 import upath
@@ -5,16 +6,52 @@ import upath
 from typing import Any, TYPE_CHECKING
 from upathtools import filetree
 from mknodes.basenodes import mkcode, mknode
+from mknodes.data import treestyles
 from mknodes.utils import log
 
 if TYPE_CHECKING:
     from upath.types import JoinablePathLike
-    from mknodes.data import treestyles
     from collections.abc import Callable
     from upathtools.filetree import SortCriteria
 
 
 logger = log.get_logger(__name__)
+
+
+def _compile_globs(patterns: list[str] | None) -> re.Pattern[str] | None:
+    """Return a regex matching names which match one of the glob patterns."""
+    if not patterns:
+        return None
+    return re.compile("|".join(fnmatch.translate(pattern) for pattern in patterns))
+
+
+class _DirectoryTree(filetree.DirectoryTree):
+    """Directory tree with a style, whose include pattern only applies to files."""
+
+    def __init__(
+        self,
+        path: JoinablePathLike,
+        options: filetree.TreeOptions,
+        include_pattern: re.Pattern[str] | None,
+        style: treestyles.TreeStyleStr | tuple[str, ...],
+    ) -> None:
+        super().__init__(path, options)
+        self.include_pattern = include_pattern
+        if isinstance(style, str):
+            tree_style = treestyles.STYLES[style]
+            middle = tree_style.filename_middle.ljust(4)
+            last = tree_style.filename_last.ljust(4)
+            parent = tree_style.parent_last
+        elif len(style) == 3:  # noqa: PLR2004
+            parent, middle, last = style  # (the order for trees of nodes)
+        else:
+            middle, last, _, parent = style
+        self.TEE, self.ELBOW, self.PIPE = middle, last, parent
+
+    def _should_include(self, path: upath.UPath) -> bool:
+        if self.include_pattern and not path.is_dir() and not self.include_pattern.match(path.name):
+            return False
+        return super()._should_include(path)
 
 
 class MkTreeView(mkcode.MkCode):
@@ -30,7 +67,7 @@ class MkTreeView(mkcode.MkCode):
         self,
         tree: JoinablePathLike | mknode.MkNode,
         *,
-        style: treestyles.TreeStyleStr | tuple[str, str, str, str] = "rounded",
+        style: treestyles.TreeStyleStr | tuple[str, ...] = "rounded",
         maximum_depth: int | None = None,
         predicate: Callable[..., bool] | None = None,
         exclude_patterns: list[str] | str | None = None,
@@ -52,10 +89,13 @@ class MkTreeView(mkcode.MkCode):
         Args:
             tree: Tree to display. Can be a path to a folder or a Node.
             style: Print style. If tuple, parts are used for stems
+                   (vertical line, entry, last entry)
             maximum_depth: Maximum nesting depth to print
             predicate: Predicate to filter results
-            exclude_patterns: Glob patterns to exclude (e.g., "*.pyc", "__pycache__")
-            include_patterns: Glob patterns to include (only matching files shown)
+            exclude_patterns: Glob patterns for names of files / folders to exclude
+                              (e.g., "*.pyc", "__pycache__")
+            include_patterns: Glob patterns for names of files to include (only matching
+                              files and the folders they are in are shown)
             allowed_extensions: Set/list of allowed file extensions (e.g., {".py", ".md"})
             show_hidden: Whether to show hidden files/directories (starting with .)
             show_size: Whether to show file sizes
@@ -70,7 +110,7 @@ class MkTreeView(mkcode.MkCode):
         """
         super().__init__(language="", **kwargs)
         self.tree = tree
-        self.style: treestyles.TreeStyleStr | tuple[str, str, str, str] = style
+        self.style: treestyles.TreeStyleStr | tuple[str, ...] = style
         self.predicate = predicate
         self.maximum_depth = maximum_depth
         self.exclude_patterns = (
@@ -95,58 +135,27 @@ class MkTreeView(mkcode.MkCode):
     def get_text(self) -> str:
         match self.tree:
             case str() | os.PathLike() | upath.UPath():
-                # Convert exclude_patterns list to regex pattern
-                exclude_pattern = None
-                if self.exclude_patterns:
-                    # Convert glob patterns to regex
-                    patterns = []
-                    for pattern in self.exclude_patterns:
-                        # Convert glob wildcards to regex
-                        # ** for recursive directories, * for any characters
-                        regex_pattern = (
-                            pattern
-                            .replace(".", r"\.")
-                            .replace("**", "DOUBLESTAR")
-                            .replace("*", "[^/]*")
-                            .replace("DOUBLESTAR", ".*")
-                        )
-                        patterns.append(regex_pattern)
-                    # Combine all patterns with OR
-                    combined = "|".join(f"({p})" for p in patterns)
-                    exclude_pattern = re.compile(combined)
-
-                # Convert include_patterns list to regex pattern
-                include_pattern = None
-                if self.include_patterns:
-                    patterns = []
-                    for pattern in self.include_patterns:
-                        regex_pattern = (
-                            pattern
-                            .replace(".", r"\.")
-                            .replace("**", "DOUBLESTAR")
-                            .replace("*", "[^/]*")
-                            .replace("DOUBLESTAR", ".*")
-                        )
-                        patterns.append(regex_pattern)
-                    combined = "|".join(f"({p})" for p in patterns)
-                    include_pattern = re.compile(combined)
-
-                return filetree.get_directory_tree(
-                    self.tree,
+                options = filetree.TreeOptions(
                     max_depth=self.maximum_depth,
                     show_hidden=self.show_hidden,
                     show_size=self.show_size,
                     show_date=self.show_date,
                     show_permissions=self.show_permissions,
                     show_icons=self.show_icons,
-                    exclude_pattern=exclude_pattern,
-                    include_pattern=include_pattern,
+                    exclude_pattern=_compile_globs(self.exclude_patterns),
                     allowed_extensions=self.allowed_extensions,
-                    hide_empty=self.hide_empty,
+                    # Folders without a matching file aren't interesting
+                    hide_empty=self.hide_empty or bool(self.include_patterns),
                     sort_criteria=self.sort_by,
                     reverse_sort=self.reverse_sort,
                     date_format=self.date_format,
                 )
+                include_pattern = _compile_globs(self.include_patterns)
+                directory_tree = _DirectoryTree(self.tree, options, include_pattern, self.style)
+                # The names are in backticks, but the tree is shown in a code block.
+                name = r" \1" if self.show_icons else r"\1"
+                lines = directory_tree.iter_tree_lines()
+                return "\n".join(re.sub(r" `(.*)`$", name, line) for line in lines)
             case mknode.MkNode() as tree:
                 return tree.get_tree_repr(style=self.style, max_depth=self.maximum_depth)
             case _:

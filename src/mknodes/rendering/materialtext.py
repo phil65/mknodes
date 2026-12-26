@@ -181,7 +181,7 @@ def _is_fence_opener(match: re.Match[str]) -> bool:
 
 def _is_fence_closer(line: str, fence: str) -> bool:
     """Return whether a line closes a fence with at least the opener's length."""
-    return re.fullmatch(rf"{re.escape(fence[0])}{{{len(fence)},}}[ \t]*", line) is not None
+    return re.fullmatch(rf"{re.escape(fence[0])}{{{len(fence)},}}\s*", line) is not None
 
 
 def _drop_options(body: str) -> str:

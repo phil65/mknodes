@@ -3,11 +3,16 @@
 import collections
 import posixpath
 import re
+from typing import TYPE_CHECKING
 import urllib.parse
 
 from jinjarope import htmlfilters
 
 from mknodes.utils import log
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 logger = log.get_logger(__name__)
@@ -21,11 +26,28 @@ logger = log.get_logger(__name__)
 #       4: File extension e.g. .md, .png, etc.
 #       5. hash anchor e.g. #my-sub-heading-link
 AUTOLINK_RE = r"\[([^\]]+)\]\((([^)/]+\.(md|png|jpg))(#[^)\s]*)?)\)"
+# URLs of images and links: `![x](url "title")`, `[x](<url>)`, `[label]: url`, `<img src="url">`
+URL_RE = re.compile(
+    r"""
+    !\[[^\]]*\]\(\s*(?:<(?P<image_b>[^>\n]*)>|(?P<image>[^\s)<]+))
+    |\]\(\s*(?:<(?P<link_b>[^>\n]*)>|(?P<link>[^\s)<]+))
+    |^[ ]{0,3}\[[^\]\n]+\]:[ \t]*(?:<(?P<label_b>[^>\n]*)>|(?P<label>[^\s<]+))
+    |<(?:img|source|video|audio)\b[^>]*?\ssrc=["'](?P<image_html>[^"']*)
+    |<a\b[^>]*?\shref=["'](?P<link_html>[^"']*)
+    """,
+    re.VERBOSE | re.MULTILINE,
+)
 
 
 def quote_path(path: str) -> str:
     """Encode the characters of a file path which have a meaning in (Markdown) links."""
     return re.sub(r"[\s%?#()<>\"\\]", lambda m: urllib.parse.quote(m[0]), path)
+
+
+def quote_target(target: str) -> str:
+    """Encode the target of a menu entry: the path of a page, optionally with an anchor."""
+    path, extension, anchor = target.partition(".md#")
+    return f"{quote_path(path)}{extension}{anchor}"
 
 
 def _mask_code(markdown: str) -> str:
@@ -37,6 +59,24 @@ def _mask_code(markdown: str) -> str:
     for lineno, line in refcheck.iter_markdown_lines(markdown):
         masked[lineno - 1] = line.ljust(len(lines[lineno - 1]))
     return "\n".join(masked)
+
+
+def replace_urls(markdown: str, convert: Callable[..., str]) -> str:
+    """Replace the URLs of links and images (Markdown and HTML), but not in code.
+
+    Args:
+        markdown: Markdown text
+        convert: Function returning the new URL: `convert(url, is_image=...)`
+    """
+    parts: list[str] = []
+    end = 0
+    for match in URL_RE.finditer(_mask_code(markdown)):
+        group = next(name for name, value in match.groupdict().items() if value is not None)
+        start, stop = match.span(group)
+        url = convert(markdown[start:stop], is_image=group.startswith("image"))
+        parts += [markdown[end:start], url]
+        end = stop
+    return "".join([*parts, markdown[end:]])
 
 
 class LinkReplacer:

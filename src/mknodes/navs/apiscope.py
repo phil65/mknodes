@@ -19,7 +19,6 @@ with a module name since module names are identifiers.
 """
 
 import dataclasses
-import importlib
 import inspect
 import pkgutil
 from typing import TYPE_CHECKING
@@ -172,7 +171,7 @@ class ApiScope:
             if name == "__main__" or name in excluded or path in excluded:
                 continue
             try:
-                submod = importlib.import_module(path)
+                submod = classhelpers.load_module(path)
             except Exception:  # noqa: BLE001
                 logger.warning("Could not import %s, skipping it in the API docs", path)
                 continue

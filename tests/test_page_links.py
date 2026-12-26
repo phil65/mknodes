@@ -1,5 +1,9 @@
 """Links to pages, navs and headers of the tree."""
 
+import re
+import urllib.parse
+
+import markdown as python_markdown
 import pytest
 
 import mknodes as mk
@@ -238,3 +242,61 @@ def test_get_url_filter_works_in_html(engine: str, base_url: str):
     markdown = DocBuilder(flavor=renderer).build(root).pages["Other/src.md"]
     url = f"{base_url or '../../'}Guide/target/" if engine == "mkdocs" else "../Guide/target.md"
     assert f'<a href="{url}">html</a> [text]({url})' in markdown
+
+
+HEADINGS = ["Same", "Same", "A :smile: b", "x <b>y</b> z", "`code` **bold**", "日本語", "[a](https://x.org) b", "Same 1", "Same", "Page"]  # fmt: skip
+
+
+def _get_heading_ids(markdown: str, flavor: str) -> list[str]:
+    """Return the ids which the Markdown processor gives the headings."""
+    if flavor != "material":
+        mkconvert = pytest.importorskip("mkconvert")
+        options = mkconvert.MarkdownOptions.gfm(raw_html=True, heading_ids=True)
+        html = mkconvert.to_html(markdown, options=options, parser="comrak")
+        return [urllib.parse.unquote(i) for i in re.findall(r'<h\d[^>]* id="([^"]*)"', html)]
+    return re.findall(
+        r'<h\d id="([^"]*)"',
+        python_markdown.markdown(
+            markdown,
+            extensions=["meta", "toc", "attr_list", "pymdownx.emoji", "pymdownx.superfences"],
+        ),
+    )
+
+
+@pytest.mark.parametrize("flavor", ["material", "github"])
+def test_links_to_headings(flavor: str):
+    """Headings with the same text, HTML, icons, Markdown or without ASCII letters."""
+    nav = mk.MkNav()
+    page = nav.add_page("Page")
+    page += mk.MkText("text\n\n## Same\n\n```\n## No heading\n```\n")
+    page += mk.MkText("text", header="Same")
+    headers = [mk.MkHeader(text) for text in HEADINGS]
+    page += mk.MkContainer(headers[:2])
+    for header in headers[2:]:
+        page += header
+    links = nav.add_page("Links")
+    for header in headers:
+        links += mk.MkLink(header, "link")
+    pages = DocBuilder(flavor=flavor).build(nav).pages
+    anchors = [urllib.parse.unquote(i) for i in re.findall(r"\.md#([^)]+)\)", pages["links.md"])]
+    assert len(set(anchors)) == len(headers)
+    assert anchors == _get_heading_ids(pages["page.md"], flavor)[-len(headers) :]
+
+
+def test_heading_with_an_icon():
+    nav = mk.MkNav()
+    page = nav.add_page("Page")
+    page += (header := mk.MkHeader("A :mdi-file: b: c :d"))
+    assert nav.ctx.links.url_for_header(header).endswith("#a-b-c-d")
+
+
+def test_link_to_heading_from_a_template_on_the_same_page():
+    """Templates are not rendered to find the headings (the link may be in one)."""
+    nav = mk.MkNav()
+    page = nav.add_page("Page")
+    header = mk.MkHeader("Same")
+    template = "## Same\n\n{{ header | get_link('link') }}"
+    page += mk.MkText(template, render_jinja=True, variables={"header": header})
+    page += mk.MkHeader("Same")
+    page += header
+    assert "[link](./page.md#same_1)" in DocBuilder().build(nav).pages["page.md"]

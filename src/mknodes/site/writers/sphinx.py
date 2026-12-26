@@ -18,8 +18,9 @@ import shutil
 import sys
 from typing import TYPE_CHECKING, Any
 
-from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer
-from mknodes.site.writers.zensical import EXCLUDED_DOCS
+from mknodes.build.output import is_external
+from mknodes.site.writers.base import EngineNotFoundError, GeneratedFolder, Writer, docs_files
+from mknodes.site.writers.zensical import EXCLUDED_DOCS, FRONT_MATTER_RE
 from mknodes.utils import log
 
 
@@ -36,6 +37,7 @@ DEFAULT_SITE_DIR = "site"
 CONFIG_FILE = "conf.py"
 ROOT_DOC = "index.md"
 STATIC_DIR = "_static"
+EXTRA_DIR = "_extra"
 SECTIONS_DIR = "_sections"
 DEFAULT_THEME = "furo"
 EXTENSIONS = ["myst_parser", "sphinx_design"]
@@ -62,12 +64,13 @@ INSTALL_HINT = (
     "(`pip install mknodes[sphinx]`), or use `mknodes generate --engine sphinx`."
 )
 INDEX_NAMES = ("index.md", "README.md")
-HEADING_RE = re.compile(r"^#{1,6} ", re.MULTILINE)
+HEADING_RE = re.compile(r"^#{1,6} |^.+\n(?:=+|-+)[ \t]*$", re.MULTILINE)
+SOURCE_SUFFIXES = (".md", ".rst")
 
 
 def _docname(target: str) -> str:
     """Absolute docname of a page (`/Section/page`) for toctree entries."""
-    return "/" + re.sub(r"\.md$", "", target)
+    return "/" + re.sub(r"\.(md|rst)$", "", target)
 
 
 def _is_index(target: str | None) -> bool:
@@ -76,6 +79,11 @@ def _is_index(target: str | None) -> bool:
 
 def _escape_title(title: str) -> str:
     return title.replace("<", r"\<")
+
+
+def _split_front_matter(text: str) -> tuple[str, str]:
+    match = FRONT_MATTER_RE.match(text)
+    return (match[0], text[match.end() :]) if match else ("", text)
 
 
 def toctree(entries: list[str], caption: str | None = None, *, hidden: bool = False) -> str:
@@ -137,13 +145,17 @@ class TocTreeWriter:
         if item.is_section:
             return self._section(item, parent)
         assert item.target
-        if "://" in item.target:
+        if item.target.startswith("mailto:"):  # Sphinx can't have these in a toctree
+            self.skipped.append(item.target)
+            return None
+        if is_external(item.target):
             return f"{title} <{item.target}>"
         if item.target in self.seen or item.target not in self.pages:
             self.skipped.append(item.target)
             return None
         self.seen.add(item.target)
-        if not HEADING_RE.search(self.pages[item.target]):
+        is_markdown = item.target.endswith(".md")
+        if is_markdown and not HEADING_RE.search(_split_front_matter(self.pages[item.target])[1]):
             self.untitled[item.target] = item.title
         return f"{title} <{_docname(item.target)}>"
 
@@ -177,7 +189,10 @@ class TocTreeWriter:
 
     def apply(self) -> dict[str, str]:
         """Return the changed / generated pages (path -> Markdown)."""
-        result = {path: f"# {title}\n\n{self.pages[path]}" for path, title in self.untitled.items()}
+        result: dict[str, str] = {}
+        for path, title in self.untitled.items():
+            header, text = _split_front_matter(self.pages[path])
+            result[path] = f"{header}# {title}\n\n{text}"
         for path, trees in self.toctrees.items():
             text = result.get(path) or self.generated.get(path) or self.pages.get(path, "")
             result[path] = text.rstrip("\n") + "\n\n" + "\n".join(trees)
@@ -199,6 +214,7 @@ class SphinxWriter(Writer):
 
     name = "sphinx"
     flavor = "myst"
+    _has_extra_files = False
 
     @property
     def source_dir(self) -> pathlib.Path:
@@ -228,17 +244,42 @@ class SphinxWriter(Writer):
             msg = f"The Sphinx folder {source_dir} must not be the project or docs folder."
             raise ValueError(msg)
         folder = GeneratedFolder(source_dir, owned=True)
-        self._mirror_docs(self.settings.resolved_docs_dir, folder, output, exclude=EXCLUDED_DOCS)
-        tocs = TocTreeWriter(output.pages)
-        tocs.render(output.nav, self._title(output))
+        docs_dir = self.settings.resolved_docs_dir
+        docs = docs_files(docs_dir, folder, EXCLUDED_DOCS)
+        sources = {
+            path: file.read_text(encoding="utf-8", errors="replace")
+            for path, file in docs.items()
+            if file.suffix in SOURCE_SUFFIXES
+        }
+        tocs = TocTreeWriter({**output.pages, **sources})
+        tocs.render(self._get_nav(output, docs), self._title(output))
         if tocs.skipped:
-            logger.info("Not in a toctree (external or duplicate): %s", tocs.skipped)
-        files = {**output.files, **tocs.apply()}
+            logger.info("Not in a toctree (no page, or a duplicate): %s", tocs.skipped)
+        # (hand-written pages in the nav get toctrees, too)
+        changed = tocs.apply()
+        files = {**output.files, **changed}
+        static = {
+            f"{STATIC_DIR}/{path}": output.assets[path] for path in self._static_files(output)
+        }
+        contents: dict[str, str | bytes | pathlib.Path] = {**output.assets, **docs}
+        extra = {
+            f"{EXTRA_DIR}/{path}": content
+            for path, content in contents.items()
+            if self._is_extra_file(path, {*files, *sources})
+            and f"{STATIC_DIR}/{path}" not in static
+        }
+        self._has_extra_files = bool(extra)
+        folder.check([*files, *static, *extra, *docs, CONFIG_FILE])
+        self._warn_unused(docs, CONFIG_FILE)
+        skip = {*changed, CONFIG_FILE}
+        self._mirror_docs(docs_dir, folder, output, exclude=EXCLUDED_DOCS, skip=skip)
         for path, content in files.items():
             if path not in folder.written:
                 folder.write(path, content)
-        for path in self._static_files(output):
-            folder.write(f"{STATIC_DIR}/{path}", output.assets[path])
+        for path, content in static.items():
+            folder.write(path, content)
+        for path, file in extra.items():
+            folder.write(path, file if isinstance(file, str | bytes) else file.read_bytes())
         folder.write(CONFIG_FILE, self.render_config(output))
         removed = folder.finish()
         if output.templates:
@@ -252,6 +293,17 @@ class SphinxWriter(Writer):
         )
         self.folder = folder
         return source_dir / CONFIG_FILE
+
+    @staticmethod
+    def _is_extra_file(path: str, pages: set[str]) -> bool:
+        """Return whether a file is part of the website as it is (images, downloads, ...).
+
+        Sphinx only copies the files it finds in Markdown links and images, not the ones
+        used in HTML code, like the images of the pages (`<picture>`).
+        """
+        stem, _, suffix = path.rpartition(".")
+        is_page = suffix == "html" and any(f"{stem}{i}" in pages for i in SOURCE_SUFFIXES)
+        return not path.endswith(SOURCE_SUFFIXES) and path != CONFIG_FILE and not is_page
 
     def _static_files(self, output: BuildOutput) -> list[str]:
         paths = [*output.extra_css, *(s.path for s in output.extra_javascript)]
@@ -293,13 +345,17 @@ class SphinxWriter(Writer):
                 s.path for s in output.extra_javascript if s.path in static or "://" in s.path
             ],
         }
+        if self._has_extra_files:
+            config["html_extra_path"] = [EXTRA_DIR]
         if site_url := src.get("site_url"):
             config["html_baseurl"] = site_url
         repo_url = src.get("repo_url") or meta.repo_url
         if repo_url and self.theme == "furo":
             config["html_theme_options"] = {"source_repository": repo_url}
         for key, value in extra.items():
-            if key not in {"theme", "extensions"}:
+            if key == "html_extra_path":
+                config[key] = [*config.get(key, []), *value]
+            elif key not in {"theme", "extensions"}:
                 config[key] = value
         return config
 

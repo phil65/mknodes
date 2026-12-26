@@ -29,7 +29,7 @@ import re
 import sys
 from typing import TYPE_CHECKING, Any, Literal
 
-from mknodes.utils import log
+from mknodes.utils import classhelpers, log
 
 
 if TYPE_CHECKING:
@@ -70,6 +70,9 @@ NON_PACKAGE_DIRS = frozenset({
     "node_modules",
 })
 
+# Files which make a folder a Python project.
+PROJECT_FILES = ("pyproject.toml", "setup.py", "setup.cfg")
+
 # `[project.urls]` keys (case-insensitive) pointing to the code repository, by priority.
 REPOSITORY_URL_KEYS = ("source", "repository", "source code", "code", "github")
 
@@ -77,6 +80,14 @@ REPOSITORY_URL_KEYS = ("source", "repository", "source code", "code", "github")
 def normalize_name(name: str) -> str:
     """Return the import name a distribution name maps to by convention (PEP 503 + `_`)."""
     return re.sub(r"[-_.]+", "_", name).lower()
+
+
+def is_python_project(path: pathlib.Path) -> bool:
+    """Return whether a folder is a Python project.
+
+    The name of other folders (docs only, ...) says nothing about an installed package.
+    """
+    return any((path / name).is_file() for name in PROJECT_FILES)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -106,7 +117,7 @@ class ImportPackage:
     def import_module(self) -> types.ModuleType:
         """Import the package; from its source folder if it is not importable otherwise."""
         try:
-            return importlib.import_module(self.name)
+            return classhelpers.load_module(self.name)
         except ModuleNotFoundError as e:
             root = self.import_root
             missing = e.name or ""
@@ -116,7 +127,7 @@ class ImportPackage:
             logger.info("Importing %s from %s (not installed)", self.name, root)
             sys.path.insert(0, str(root))
             importlib.invalidate_caches()
-            return importlib.import_module(self.name)
+            return classhelpers.load_module(self.name)
 
 
 @dataclasses.dataclass
@@ -162,7 +173,7 @@ class ProjectLayout:
         packages = (
             _from_settings(root, settings.get("packages"))
             or _from_build_backend(root, pyproject, dist)
-            or _from_installed(dist)
+            or (_from_installed(dist) if pyproject or is_python_project(root) else [])
             or _from_scan(root)
         )
         packages = list({p.name: p for p in packages}.values())

@@ -9,8 +9,8 @@ from urllib import parse
 
 import yaml
 
-from mknodes.basenodes import mkcode
-from mknodes.navs import mknav
+from mknodes.basenodes import mkcode, mklink
+from mknodes.navs import folderpages, mknav
 from mknodes.pages import metadata, mkpage
 from mknodes.utils import classhelpers, helpers, log
 
@@ -79,8 +79,21 @@ def str2node(
     return mk.MkPage.from_file(path, title=name, parent=parent, **kwargs)
 
 
-def _add_file_content(page: mk.MkPage, path: pathlib.Path) -> None:
-    """Add the text of a file to a page, its front matter fills the unset page metadata."""
+def _is_link(target: str) -> bool:
+    """Return whether the target of a SUMMARY.md entry is a URL of another website."""
+    return bool(re.match(r"(https?://|mailto:)", target, re.IGNORECASE))
+
+
+def _add_file_content(
+    page: mk.MkPage, path: pathlib.Path, folder: folderpages.SourceFolder | None = None
+) -> None:
+    """Add the text of a file to a page, its front matter fills the unset page metadata.
+
+    Args:
+        page: The page
+        path: Path of the file
+        folder: The folder the page belongs to (for links to its other files)
+    """
     text = path.read_text(encoding="utf-8")
     try:
         data, text = metadata.Metadata.parse(text)
@@ -88,7 +101,11 @@ def _add_file_content(page: mk.MkPage, path: pathlib.Path) -> None:
         logger.warning("Showing the front matter of %s as text: %s", path, e)
         data = metadata.Metadata()
     page.metadata.update({k: v for k, v in data.items() if page.metadata.get(k) is None})
-    page += text
+    if folder is None:
+        page += text
+    else:
+        page += folderpages.MkFileText(text, path, folder)
+        folder.add_page(path, page)
 
 
 def from_list(
@@ -104,20 +121,10 @@ def from_list(
     for item in ls:
         match item:
             case dict():
-                name, val = next(iter(item.items()))
-                match val:
-                    case dict():
-                        logger.debug("Adding nav %r", name)
-                        from_dict(val, nav.add_nav(name), base_path=base_path)
-                    case str():
-                        path = urljoin(base_path, val)
-                        nav += str2node(path=path, name=name, parent=nav)
-                    case list():
-                        logger.debug("Adding nav %r", name)
-                        if helpers.is_url(name):
-                            path = parse.urlsplit(name).path
-                            name = pathlib.Path(path).name
-                        from_list(val, nav.add_nav(name), base_path=base_path)
+                for name, val in item.items():
+                    if isinstance(val, list) and helpers.is_url(name):
+                        name = pathlib.Path(parse.urlsplit(name).path).name
+                    from_dict({name: val}, nav, base_path=base_path)
             case str():
                 path = urljoin(base_path, item)
                 page = mkpage.MkPage.from_file(path)
@@ -204,10 +211,11 @@ class NavParser:
         the input text, a new sub-nav is created. The method supports all SUMMARY.md
         options except wildcards.
 
-        The method processes three main patterns in the input text:
+        The method processes these patterns in the input text:
         1. Section and folder: Creates a subnav from a SUMMARY.md or index.py file.
         2. Section and file: Creates a page or a subnav with an index page.
         3. Section only: Creates a subnav from the indented lines following it.
+        4. Title and URL: Creates a link in the menu.
 
         Args:
             text: The input text to parse, formatted like a SUMMARY.md file.
@@ -233,9 +241,22 @@ class NavParser:
         """
         lines = text.splitlines()
         for i, line in enumerate(lines):
+            # * [Example](https://example.com)
+
+            if (m := re.match(SECTION_AND_FILE_RE, line)) and _is_link(m[2]):
+                if unindented := helpers.get_indented_lines(lines[i + 1 :]):
+                    # A section can't be a link: the link is its first entry.
+                    subnav = mknav.MkNav(m[1], parent=self._nav)
+                    subnav.nav.add(m[1], mklink.MkLink(m[2], m[1], parent=subnav))
+                    subnav.parse.text("\n".join(unindented), path=path, **kwargs)
+                    self._nav.nav.add(m[1], subnav)
+                else:
+                    self._nav.nav.add(m[1], mklink.MkLink(m[2], m[1], parent=self._nav))
+                logger.debug("Created link %s to %s", m[1], m[2])
+
             # * [Example](example_folder/)
 
-            if m := re.match(SECTION_AND_FOLDER_RE, line):
+            elif m := re.match(SECTION_AND_FOLDER_RE, line):
                 folder_path = path.parent / m[2]
                 if (file_path := (folder_path / "SUMMARY.md")).exists():
                     subnav = mknav.MkNav(m[1], parent=self._nav)
@@ -247,7 +268,7 @@ class NavParser:
                 else:
                     msg = "No SUMMARY.md / index.py found."
                     raise RuntimeError(msg)
-                self._nav[m[1]] = subnav
+                self._nav.nav.add(m[1], subnav)
                 logger.debug("Created subsection %s from %s", m[1], file_path)
 
             # * [Example](example_folder/sub_1.md)
@@ -268,7 +289,7 @@ class NavParser:
                 else:
                     p = m[2] if m[2].startswith(("->", r"{{")) else path.parent / m[2]
                     node = str2node(path=p, name=m[1], parent=self._nav, **kwargs)
-                    self._nav[m[1]] = node
+                    self._nav.nav.add(m[1], node)
                     logger.debug("Created page %s from %s", m[1], m[2])
 
             # * Section/
@@ -279,7 +300,7 @@ class NavParser:
                 subnav = mknav.MkNav(m[1], parent=self._nav)
                 text = "\n".join(unindented)
                 subnav.parse.text(text, path=path, **kwargs)
-                self._nav[m[1]] = subnav
+                self._nav.nav.add(m[1], subnav)
         return self._nav
 
     def folder(
@@ -300,6 +321,9 @@ class NavParser:
         - index.md files become index pages for their respective folders.
         - Hidden folders (starting with '.' or '_') are ignored.
         - Page titles can be overridden using page metadata.
+        - Links between the files are adapted to the paths of the pages. Images and other
+          files are added to the website if a page links to them.
+        - Folders without pages are left out.
 
         Args:
             folder: The folder to load .md and .html files from.
@@ -316,9 +340,19 @@ class NavParser:
             folder_nav = parser.folder("docs/", recursive=True, toc=False)
             ```
         """
+        folder = pathlib.Path(folder)
+        self._add_folder(folder, folderpages.SourceFolder(folder), recursive, kwargs)
+        return self._nav
+
+    def _add_folder(
+        self,
+        folder: pathlib.Path,
+        source: folderpages.SourceFolder,
+        recursive: bool,
+        kwargs: dict[str, Any],
+    ) -> None:
         import mknodes as mk
 
-        folder = pathlib.Path(folder)
         nav = self._nav
         paths = sorted(folder.iterdir())
         names = {path.stem for path in paths}
@@ -327,26 +361,26 @@ class NavParser:
             if recursive and path.is_dir() and not is_hidden and any(path.iterdir()):
                 path = folder / path.parts[-1]
                 subnav = mk.MkNav(path.name)
-                subnav.parse.folder(folder=path, **kwargs)
-                nav += subnav
-                logger.debug("Loaded subnav from from %s", path)
+                subnav.parse._add_folder(path, source, recursive, kwargs)
+                if subnav.nav:
+                    nav += subnav
+                    logger.debug("Loaded subnav from from %s", path)
             elif path.name == "index.md":
                 logger.debug("Loaded index page from %s", path)
                 page = mk.MkPage(path=path.name, **kwargs)
-                _add_file_content(page, path)
+                _add_file_content(page, path, source)
                 if page.metadata.title is None:
                     page.title = nav.title or "Home"
                 nav.index_page = page
             elif path.suffix in {".md", ".html"} and path.name != "SUMMARY.md":
                 page = mk.MkPage(path=path.name, parent=nav, **kwargs)
                 key = page.title  # from the file name
-                _add_file_content(page, path)
+                _add_file_content(page, path, source)
                 # A title used twice must not replace the other nav entry.
                 if page.title not in names and page.title not in nav.nav:
                     key = page.title
-                nav[key] = page
+                nav.nav.add(key, page)
                 logger.debug("Loaded page from from %s", path)
-        return nav
 
     def module(
         self,
@@ -382,9 +416,10 @@ class NavParser:
             is_hidden = path.name.startswith(("_", "."))
             if recursive and path.is_dir() and not is_hidden and any(path.iterdir()):
                 subnav = mknav.MkNav(path.name)
-                subnav.parse.folder(folder=path, **kwargs)
-                self._nav += subnav
-                logger.debug("Loaded subnav from from %s", path)
+                subnav.parse.module(path, **kwargs)
+                if subnav.nav:
+                    self._nav += subnav
+                    logger.debug("Loaded subnav from from %s", path)
             elif path.suffix in {".py"}:
                 page = mkpage.MkPage(path=path.name, title=path.name, **kwargs)
                 content = path.read_text(encoding="utf-8")
@@ -472,12 +507,11 @@ def parse_new_style_nav(root_nav: mk.MkNav, items: list[dict[str, Any]] | dict[s
                     page = root_nav.add_page(title, is_index=is_index, is_homepage=is_homepage)
                     page += instance
         else:
-            name, items = next(iter(item.items()))
-            if isinstance(items, str):
-                root_nav += mk.MkPage.from_file(items, title=name)
-            else:
-                nav = root_nav.add_nav(name)
-                parse_new_style_nav(nav, items)
+            for name, value in item.items():
+                if isinstance(value, str):
+                    root_nav += mk.MkPage.from_file(value, title=name)
+                else:
+                    parse_new_style_nav(root_nav.add_nav(name), value)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """YAML of others is plain data: it gets no Python objects, files and environment variables."""
 
+import os
 from typing import TYPE_CHECKING
 
 import git
@@ -63,6 +64,9 @@ def test_config_of_another_project(folder: pathlib.Path):
 
 
 def test_clone(folder: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+    # git hooks (e.g. pre-push) export GIT_DIR / GIT_INDEX_FILE: don't touch that repo
+    for var in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(var)
     project = folder / "project"
     project.mkdir()
     (project / "mkdocs.yml").write_text(CONFIG.format(folder=folder.as_posix()), encoding="utf-8")

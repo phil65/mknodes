@@ -2,7 +2,6 @@ import textwrap
 
 from typing import Any, Self, TYPE_CHECKING
 import functools
-from jinjarope import textfilters
 import upath
 
 from mknodes.basenodes import mknode
@@ -126,7 +125,7 @@ class MkCodeImage(mknode.MkNode):
             if not callable(obj):
                 msg = "Can only extract body from Functions, Methods and classes"
                 raise TypeError(msg)
-            code = textfilters.extract_body(code)
+            code, _ = inspecthelpers.extract_body(code)
         code = textwrap.dedent(code) if dedent else code
         code_title = title if title is not None else classhelpers.get_code_name(obj)
         return cls(code, title=code_title, **kwargs)

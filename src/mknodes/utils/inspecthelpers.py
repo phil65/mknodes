@@ -1,12 +1,13 @@
 # Lazy on Python 3.15+ (PEP 810; a no-op before): griffe is only used inside functions.
 __lazy_modules__ = ["griffe"]
 
+import ast
 import functools
 import inspect
 from typing import TYPE_CHECKING, Any
 
 import griffe
-from jinjarope import inspectfilters
+from jinjarope import inspectfilters, textfilters
 
 
 if TYPE_CHECKING:
@@ -186,3 +187,30 @@ def get_argspec(obj: Any, remove_self: bool = True) -> inspect.FullArgSpec:
     #     kw_only = [i for i in obj.parameters if i.kind == "keyword-only"]
     #     spec = inspect.FullArgSpec(args, varargs, varkw, (), kw_only)
     return inspectfilters.get_argspec(obj, remove_self)
+
+
+def extract_body(source: str) -> tuple[str, int]:
+    """Return the body of a function / class and its position (number of lines above it).
+
+    Args:
+        source: Source code of the function / class, may be indented
+    """
+    is_indented = source[:1].isspace()
+    try:
+        tree: Any = ast.parse(f"if 1:\n{source}" if is_indented else source)
+        definition = tree.body[0].body[0] if is_indented else tree.body[0]
+    except SyntaxError, IndexError:  # e.g. the lines around a lambda
+        definition = None
+    if not isinstance(definition, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+        return textfilters.extract_body(source), 0
+    lines = source.rstrip("\n").split("\n")
+    first = definition.body[0]
+    decorators = getattr(first, "decorator_list", [])
+    start = min([first.lineno, *(i.lineno for i in decorators)]) - (2 if is_indented else 1)
+    before = lines[start].encode()[: first.col_offset].decode()
+    if before.strip() and not decorators:  # `def fn(): return 1`
+        return "\n".join([lines[start][len(before) :], *lines[start + 1 :]]), start
+    # Comments above the first statement belong to the body.
+    while start > 1 and (not (line := lines[start - 1].strip()) or line.startswith("#")):
+        start -= 1
+    return "\n".join(lines[start:]), start

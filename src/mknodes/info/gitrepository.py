@@ -63,6 +63,8 @@ class GitRepository(git.Repo):
 
     def __init__(self, path: str | os.PathLike[str] | None = None, **kwargs: Any) -> None:
         super().__init__(path or ".", **kwargs)
+        self.subfolder = ""
+        """Folder of the project (relative, empty: the repository is the project)."""
         # to keep a reference to a TempDirectory instance
         self.temp_directory: tempfile.TemporaryDirectory[str] | None = None
         self.remote_repo: githarbor_rs.Repository | None = None
@@ -72,6 +74,32 @@ class GitRepository(git.Repo):
 
     def __len__(self) -> int:
         return len(list(self.iter_commits("HEAD")))
+
+    @classmethod
+    def for_project(cls, path: str | os.PathLike[str]) -> Self:
+        """Return the repository of a project folder, which may be a subfolder of it.
+
+        Raises:
+            git.InvalidGitRepositoryError: No repository, or one without commits for the
+                folder (e.g. the home directory is a repository)
+        """
+        try:
+            return cls(path)
+        except git.InvalidGitRepositoryError:
+            repo = cls(path, search_parent_directories=True)
+            folder = pathlib.Path(path).resolve()
+            root = pathlib.Path(repo.working_dir).resolve()
+            if not folder.is_dir() or folder == root or not folder.is_relative_to(root):
+                raise
+            repo.subfolder = folder.relative_to(root).as_posix()
+            if not repo.project_commits:
+                raise
+            return repo
+
+    @property
+    def project_dir(self) -> pathlib.Path:
+        """The folder of the project."""
+        return pathlib.Path(self.working_dir) / self.subfolder
 
     @functools.cached_property
     def main_branch(self) -> str:
@@ -206,15 +234,32 @@ class GitRepository(git.Repo):
             num: Amount of commits to fetch.
             branch: Branch to get commits from. Defaults to main / master.
         """
-        rev = branch or self.main_branch
-        if not branch and rev not in {head.name for head in self.heads}:
-            rev = "HEAD"  # e.g. a detached CI checkout without a local default branch
+        rev = branch or self._get_rev()
         try:
             kwargs: dict[str, Any] = {} if not num else {"max_count": num}
             return CommitList(self.iter_commits(rev, **kwargs))
         except git.GitCommandError:
             logger.warning("Could not fetch commits for %r", rev)
             return CommitList()
+
+    @functools.cached_property
+    def project_commits(self) -> list[git.Commit]:
+        """The commits of `all_commits` which change files of the project."""
+        if not self.subfolder:
+            return self.all_commits
+        if not self.head.is_valid():
+            return CommitList()
+        try:
+            found = {c.hexsha for c in self.iter_commits(self._get_rev(), paths=self.subfolder)}
+        except git.GitCommandError:
+            logger.warning("Could not fetch the commits of %s", self.subfolder)
+            return CommitList()
+        return CommitList(c for c in self.all_commits if c.hexsha in found)
+
+    def _get_rev(self) -> str:
+        if self.main_branch not in {head.name for head in self.heads}:
+            return "HEAD"  # e.g. a detached CI checkout without a local default branch
+        return self.main_branch
 
     @functools.cached_property
     def code_repository(self) -> str:
@@ -238,14 +283,15 @@ class GitRepository(git.Repo):
             return contexts.GitContext(
                 main_branch=self.main_branch,
                 repo_hoster=self.code_repository,
-                commits=self.all_commits,
+                commits=self.project_commits,
                 repo_name=self.repo_name,
                 edit_uri=self.edit_uri,
+                subfolder=self.subfolder,
             )
         return contexts.GitContext(
             main_branch=self.main_branch,
             repo_hoster=self.code_repository,
-            commits=self.all_commits,
+            commits=self.project_commits,
             repo_name=self.repo_name,
             edit_uri=self.edit_uri,
             current_sha=self.head.object.hexsha,
@@ -259,6 +305,7 @@ class GitRepository(git.Repo):
             else "",
             # current_author_email=self.head.object.author.email,
             current_date_authored=self.head.object.authored_datetime,
+            subfolder=self.subfolder,
             last_version=self.get_version_for_commit("HEAD"),
         )
 

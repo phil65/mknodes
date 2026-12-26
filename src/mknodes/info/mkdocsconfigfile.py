@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any
 
 from mknodes.info import configfile
@@ -22,14 +23,17 @@ class MkDocsConfigFile(configfile.YamlFile):
         return self.get_section("plugins") or []
 
     @property
-    def mknodes_config(self) -> dict[str, Any]:
+    def mknodes_config(self) -> Mapping[str, Any]:
         """Return our very own config section."""
-        return self.get_section("plugins", "mknodes") or {}
+        section = self.get_section("plugins", "mknodes")
+        return section if isinstance(section, Mapping) else {}
 
     @property
-    def mkdocstrings_config(self) -> dict[str, Any]:
+    def mkdocstrings_config(self) -> Mapping[str, Any]:
         """Return the MkDocStrings config section."""
-        return self.get_section("plugins", "mkdocstrings", "handlers", "python") or {}
+        section = self.get_section("plugins", "mkdocstrings", "handlers", "python")
+        # A plugin without options is listed by its name only (`- mkdocstrings`).
+        return section if isinstance(section, Mapping) else {}
 
     def remove_plugin(self, name: str) -> None:
         for plg in self.plugins:

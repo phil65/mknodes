@@ -4,11 +4,17 @@ from typing import Any
 
 from mknodes import inputs
 from mknodes.basenodes import mktext
-from mknodes.pages import mkpage
+from mknodes.pages import metadata, mkpage
 from mknodes.utils import log, pathhelpers
 
 
 logger = log.get_logger(__name__)
+
+
+def _strip_front_matter(text: str, path: str) -> str:
+    """Remove the metadata of a Markdown page."""
+    path = path.partition("?")[0].lower()
+    return metadata.Metadata.parse(text)[1] if path.endswith((".md", ".markdown")) else text
 
 
 class MkInclude(mktext.MkText):
@@ -44,10 +50,11 @@ class MkInclude(mktext.MkText):
 
     def get_text(self) -> str:
         if url := self._remote_url():
-            return self.ctx.inputs.get("file", url=url)
+            return _strip_front_matter(self.ctx.inputs.get("file", url=url), url)
         match self.target:
             case os.PathLike() | str():
-                return pathhelpers.load_file_cached(os.fspath(self.target))
+                path = os.fspath(self.target)
+                return _strip_front_matter(pathhelpers.load_file_cached(path), path)
             case mktext.MkText():
                 return str(self.target)
             case _:

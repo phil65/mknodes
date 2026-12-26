@@ -1,14 +1,14 @@
 import re
+import textwrap
 
 from typing import Any, TYPE_CHECKING
 
-from mknodes.basenodes import mkcontainer
+from mknodes import rendering
+from mknodes.basenodes import mkcontainer, mknode
 from mknodes.info import linkprovider
 from mknodes.utils import log, resources
 
 if TYPE_CHECKING:
-    from mknodes.basenodes import mknode
-    from mknodes import rendering
     from collections.abc import Sequence
 
 
@@ -50,21 +50,34 @@ class MkList(mkcontainer.MkContainer):
     def _prep(self, item: mknode.MkNode) -> str:
         return linkprovider.linked(str(item)) if self.as_links else str(item)
 
-    def _line(self, index: int, item: mknode.MkNode) -> str:
-        marker = f"  {f'{index}.' if self.ordered else '*'} "
-        # Continuation lines of multi-line items (admonitions, code) belong to the item.
-        text = self._prep(item).rstrip("\n").replace("\n", "\n" + " " * len(marker))
-        return marker + re.sub(r"^ +$", "", text, flags=re.MULTILINE)
+    def _get_lines(self) -> list[str]:
+        """Return the Markdown of the items (without the separating line breaks)."""
+        items = self.get_items()
+        texts = [self._prep(item).rstrip("\n") for item in items[: self.shorten_after]]
+        if self.shorten_after and len(items) > self.shorten_after:
+            texts.append("...")
+        # Python-Markdown needs its own layout for items with blocks (CommonMark doesn't
+        # accept it): content below the marker, 4 spaces, blank lines around the item.
+        python_markdown = isinstance(rendering.current(), rendering.MaterialRenderer)
+        lines: list[str] = []
+        after_block = False
+        for i, text in enumerate(texts, 1):
+            marker = f"  {f'{i}.' if self.ordered else '*'} "
+            is_block = python_markdown and "\n" in text and bool(mknode.BLOCK_REGEX.search(text))
+            if is_block:
+                line = f"{marker}\n\n{textwrap.indent(text, '    ')}"
+            else:
+                # Continuation lines belong to the item.
+                line = marker + text.replace("\n", "\n" + " " * len(marker))
+            line = re.sub(r"^ +$", "", line, flags=re.MULTILINE)
+            separate = lines and (is_block or after_block)
+            lines.append(f"\n{line}" if separate else line)
+            after_block = is_block
+        return lines
 
     def to_md_unprocessed(self) -> str:
-        items = self.get_items()
-        if not items:
-            return ""
-        lines = [self._line(i, item) for i, item in enumerate(items[: self.shorten_after], 1)]
-        if self.shorten_after and len(items) > self.shorten_after:
-            prefix = f"{self.shorten_after + 1}." if self.ordered else "*"
-            lines.append(f"  {prefix} ...")
-        return "\n".join(lines) + "\n"
+        lines = self._get_lines()
+        return "\n".join(lines) + "\n" if lines else ""
 
     def to_html(self, flavor: str | rendering.Renderer | None = None) -> str:
         """Formats list in html as one single line (same in every flavour).
@@ -79,7 +92,9 @@ class MkList(mkcontainer.MkContainer):
         item_str = "".join(li_items)
         if self.shorten_after and len(items) > self.shorten_after:
             item_str += "<li>...</li>"
-        return f"<{tag_name}>{item_str}</{tag_name}>"
+        classes = " ".join(self.mods.css_classes)
+        attrs = f' class="{classes}"' if classes else ""
+        return f"<{tag_name}{attrs}>{item_str}</{tag_name}>"
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 import asyncio
 import json
 import pathlib
+import subprocess
+import sys
 from typing import Any, ClassVar
 
 import pytest
@@ -463,7 +465,7 @@ def test_license_text_without_license_file_comes_from_the_store(monkeypatch, tmp
     store = InputStore()
     store.entries["license", "mit"] = inputs.InputEntry({"content": "MIT text"}, "", "tests")
     info = folderinfo.FolderInfo(pathlib.Path(__file__).parents[1])
-    monkeypatch.setattr(folderinfo.FolderInfo, "license_file_path", None)
+    monkeypatch.setattr(folderinfo.FolderInfo, "license_file_paths", [])
     monkeypatch.setattr(type(info.info), "license_name", property(lambda _self: "MIT"))
     with inputs.use_store(store):
         assert info.license_text == "MIT text"
@@ -574,3 +576,13 @@ def test_str_of_a_node_resolves_its_inputs_first(io_guard, monkeypatch):
     node = mk.MkText("{{ 'mdi:y' | MkIcon }}", render_jinja=True)
     assert SVG in str(node)
     assert io_guard == []
+
+
+def test_commands_do_not_read_the_input_of_mknodes():
+    """A command which asks for something must not wait for the terminal."""
+    command = [sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"]
+    code = f"from mknodes.inputs import kinds; print(kinds.run_command({command!r}))"
+    result = subprocess.run(
+        [sys.executable, "-c", code], input="text", capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "''"

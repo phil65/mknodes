@@ -50,6 +50,9 @@ class MkDocsWriter(ZensicalWriter):
         social: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         cfg = super().build_config(output, templates_dir=templates_dir, social=social)
+        if not self.source_config.get("theme"):
+            # Pages, CSS and page templates are written for Material.
+            cfg["theme"] = {"name": "material", **cfg.get("theme", {})}
         plugins = self.source_config.get("plugins")
         if isinstance(plugins, dict):
             plugins = [{k: v} if v is not None else k for k, v in plugins.items()]

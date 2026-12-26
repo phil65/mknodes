@@ -16,7 +16,7 @@ logger = log.get_logger(__name__)
 HEADER = "---\n{options}---\n"
 
 # A blank line after the first `---` makes it a horizontal rule (as in Pandoc).
-HEADER_RE = re.compile(r"\A-{3}\n(?!\s*\n)([\S\s]*?)^-{3}(\n|$)", re.MULTILINE)
+HEADER_RE = re.compile(r"\A-{3}\r?\n(?!\s*\n)([\S\s]*?)^-{3}(\r?\n|$)", re.MULTILINE)
 
 
 SectionStr = Literal["navigation", "toc", "path", "tags", "footer", "feedback"]

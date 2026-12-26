@@ -1,5 +1,6 @@
 import functools
 import importlib.util
+import os
 import pathlib
 import re
 import subprocess
@@ -455,3 +456,44 @@ def test_generated_folder_recognizes_mkdocs_mknodes_manifest(tmp_path: pathlib.P
     folder.finish()
     assert (tmp_path / "page.md").read_text() == "new"
     assert (tmp_path / ".gitignore").read_text().startswith(MANIFEST_MARKER)
+
+
+def test_watch_sees_changes_during_generation(project: pathlib.Path):
+    from mknodes.site import watch
+
+    page = project / "docs" / "handwritten.md"
+    mtime = iter(range(1_000_000_000, 2_000_000_000, 1_000_000))
+    runs: list[str] = []
+
+    def write(path: pathlib.Path, text: str) -> None:
+        path.write_text(text)
+        time = next(mtime)
+        os.utime(path, (time, time))
+
+    def regenerate() -> None:
+        runs.append(page.read_text())
+        write(project / "docs" / "schema.md", "written by the build function")
+        if len(runs) == 1:
+            write(page, "second save")
+
+    rounds = iter(range(6))
+
+    def should_stop() -> bool:
+        if (i := next(rounds, None)) == 0:
+            write(page, "first save")
+        return i is None
+
+    write(page, "start")
+    watch.watch(_settings(project), regenerate, interval=0, should_stop=should_stop)
+    assert runs == ["first save", "second save"]
+
+
+def test_watch_includes_build_folders_of_packages(project: pathlib.Path):
+    from mknodes.site import watch
+
+    for folder in ("build", "dist", "src/pkg/build", "src/pkg/dist"):
+        (project / folder).mkdir(parents=True, exist_ok=True)
+        (project / folder / "x.py").touch()
+    paths = watch.iter_watched_files(_settings(project))
+    watched = {p.relative_to(project).as_posix() for p in paths if p.name == "x.py"}
+    assert watched == {"src/pkg/build/x.py", "src/pkg/dist/x.py"}

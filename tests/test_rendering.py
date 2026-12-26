@@ -216,6 +216,14 @@ def test_material_conversion_accepts_longer_closing_fence():
     assert "> [!NOTE]" in converted
 
 
+def test_material_conversion_after_code_with_windows_line_endings():
+    from mknodes.rendering import github, materialtext
+
+    text = "```py\r\nx = 1\r\n```\r\n\r\n!!! note\r\n    Alert.\r\n"
+
+    assert "> [!NOTE]" in materialtext.convert(text, github.MATERIAL_CONVERTERS)
+
+
 def test_material_block_scanner_accepts_longer_closing_fence():
     from mknodes.rendering import github, materialtext
 
@@ -317,3 +325,11 @@ def test_block_subclasses_inherit_flavor_rules():
     tab = mk.MkTab("Body", title="One", select=True)
     for flavor in ("github", "myst"):
         assert tab_block.to_markdown(flavor=flavor) == tab.to_markdown(flavor=flavor)
+
+
+def test_cached_templates_depend_on_mkdocstrings():
+    node = mk.MkText("{{ 'textwrap.TextWrapper' | MkDocStrings }}", render_jinja=True)
+    assert "::: textwrap" in node.to_markdown()
+    renderer = rendering.get_renderer("material")
+    renderer.has_mkdocstrings = False
+    assert "::: textwrap" not in node.to_markdown(flavor=renderer)

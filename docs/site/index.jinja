@@ -25,7 +25,8 @@ mknodes build
 in a repository (with or without a `mkdocs.yml` for theme and site settings). This creates a
 default website for the project: the `README.md` as index page, API docs, CLI docs (if the
 project has a CLI) and a "Development" section with changelog, contribution guidelines,
-dependencies and license.
+dependencies and license. API docs are rendered by mkdocstrings if `mkdocs.yml` enables the
+plugin, otherwise by MkNodes itself.
 
 **2. Your own build function.** Point `build-fn` to a callable which populates the root nav:
 

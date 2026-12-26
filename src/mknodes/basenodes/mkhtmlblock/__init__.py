@@ -1,3 +1,4 @@
+import json
 from typing import Any, Literal, TYPE_CHECKING
 
 from mknodes.basenodes import mkblock
@@ -38,7 +39,7 @@ class MkHtmlBlock(mkblock.MkBlock):
             content: What should be contained in the block
             block_type: Block type
             markdown_mode: Markdown mode
-            attributes: Block attrs
+            attributes: Attributes of the HTML element (`{"class": "x"}`)
             kwargs: Keyword arguments passed to parent
         """
         super().__init__(
@@ -74,6 +75,23 @@ class MkHtmlBlock(mkblock.MkBlock):
     @markdown_mode.setter
     def markdown_mode(self, value: MarkdownModeStr | None) -> None:
         self.attributes["markdown"] = value
+
+    @property
+    def html_attributes(self) -> dict[str, str]:
+        """The attributes of the HTML element (also the ones given as `attrs` option)."""
+        attrs = {k: v for k, v in self.attributes.items() if k not in {"markdown", "attrs"}}
+        attrs |= self.attributes.get("attrs") or {}
+        return {k: str(v) for k, v in attrs.items() if v is not None}
+
+    @property
+    def attributes_block(self) -> str:
+        """The options of the block: PyMdown only knows `markdown` and `attrs`."""
+        lines = []
+        if self.markdown_mode is not None:
+            lines.append(f"    markdown: {self.markdown_mode}\n")
+        if attrs := self.html_attributes:
+            lines.append(f"    attrs: {json.dumps(attrs, ensure_ascii=False)}\n")
+        return "".join(lines)
 
 
 if __name__ == "__main__":

@@ -272,7 +272,8 @@ def run_command(
     """Execute a command and return combined stdout/stderr, preserving quoting and `cwd`.
 
     Sequence calls run directly without a shell so argument quoting is preserved; string
-    calls run via the shell so pipelines/shell syntax keep working.
+    calls run via the shell so pipelines/shell syntax keep working. The command gets no
+    input: it must not wait for the terminal of mknodes.
     """
     if not call:
         return None
@@ -283,6 +284,7 @@ def run_command(
             args,
             cwd=cwd,
             shell=shell,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

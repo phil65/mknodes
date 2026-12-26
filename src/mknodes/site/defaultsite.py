@@ -1,8 +1,15 @@
-import importlib
-from typing import Any
+import os
+import pathlib
+import re
+from typing import TYPE_CHECKING, Any
+import urllib.parse
 
 import mknodes as mk
-from mknodes.utils import log
+from mknodes.utils import classhelpers, linkreplacer, log
+
+
+if TYPE_CHECKING:
+    from mknodes.info import contexts
 
 
 logger = log.get_logger(__name__)
@@ -20,10 +27,42 @@ def add_index_page(nav: mk.MkNav) -> mk.MkPage:
         # A README is plain Markdown, not a template: code examples with `{{ ... }}`
         # must not be rendered by Jinja.
         page.metadata.render_macros = False
-        page += mk.MkInclude(readme)
+        page += mk.MkText(_get_readme_text(readme, nav.ctx))
     else:
         page += mk.MkText(nav.ctx.metadata.description)
     return page
+
+
+def _get_readme_text(path: pathlib.Path, ctx: contexts.ProjectContext) -> str:
+    """Return the text of the README with links which work on the start page.
+
+    Relative links point to files of the repository. Files of the docs folder are part of
+    the site, for all others link to the repository.
+    """
+    _, text = mk.Metadata.parse(path.read_text(encoding="utf-8"))
+    root = ctx.metadata.repository_path.resolve()
+    docs_dir = (ctx.docs_dir or root / "docs").resolve()
+    repo_url = (ctx.metadata.repository_url or "").rstrip("/")
+    branch = ctx.git.main_branch or "main"
+
+    def convert(url: str, *, is_image: bool) -> str:
+        link, suffix = re.fullmatch(r"([^?#]*)(.*)", url, re.DOTALL).groups()  # ty: ignore
+        if not link or link.startswith("//") or re.match(r"[a-zA-Z][\w+.-]*:", link):
+            return url
+        folder = root if link.startswith("/") else path.resolve().parent
+        target = folder / urllib.parse.unquote(link).lstrip("/")
+        target = pathlib.Path(os.path.normpath(target))
+        if not target.exists() or not target.is_relative_to(root):
+            return url
+        if target.is_relative_to(docs_dir) and target.is_file() and target.suffix != ".jinja":
+            return linkreplacer.quote_path(target.relative_to(docs_dir).as_posix()) + suffix
+        if not repo_url:
+            return url
+        kind = "raw" if is_image else "tree" if target.is_dir() else "blob"
+        file = linkreplacer.quote_path(ctx.git.get_path(target.relative_to(root).as_posix()))
+        return f"{repo_url}/{kind}/{branch}/{file}{suffix}"
+
+    return linkreplacer.replace_urls(text, convert)
 
 
 def add_api_docs(nav: mk.MkNav, section_name: str = "API") -> mk.MkNav | mk.MkDoc | None:
@@ -42,7 +81,7 @@ def add_api_docs(nav: mk.MkNav, section_name: str = "API") -> mk.MkNav | mk.MkDo
     api = nav.add_nav(section_name)
     for name in names:
         try:
-            module = importlib.import_module(name)
+            module = classhelpers.load_module(name)
         except Exception as e:  # noqa: BLE001
             logger.warning("Skipping API docs for %s: import failed (%s)", name, e)
             continue

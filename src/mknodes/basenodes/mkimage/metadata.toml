@@ -63,13 +63,7 @@ template = """
 
 [output.github]
 template = """
-<picture>
-{% if node.path_dark_mode %}
- <source media="(prefers-color-scheme: dark)" srcset="{{ node.path_dark_mode }}">
- <source media="(prefers-color-scheme: light)" srcset="{{ node.path }}">
-{% endif %}
- <img alt="{{ node.caption }}" src="{{ node.path }}">
-</picture>
+{{ node.to_picture() }}
 """
 
 [output.rst]
