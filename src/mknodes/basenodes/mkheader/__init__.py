@@ -1,5 +1,6 @@
 from typing import Any
 
+from mknodes import rendering
 from mknodes.basenodes import mknode
 from mknodes.utils import log
 
@@ -36,7 +37,9 @@ class MkHeader(mknode.MkNode):
 
     def to_md_unprocessed(self) -> str:
         level_str = "#" * self.level
-        suffix = " { data-search-exclude }" if self.exclude_from_search else ""
+        has_attributes = rendering.current().name == "material"
+        exclude = self.exclude_from_search and has_attributes
+        suffix = " { data-search-exclude }" if exclude else ""
         return f"{level_str} {self._text}{suffix}"
 
     def get_text(self) -> str:

@@ -34,7 +34,7 @@ jinja = """
 
 [output.markdown]
 template = """
-{{ node.title | md_style(bold=True, code=True) }}
+{{ node.title | md_style(code=True) | md_style(bold=True) }}
 :   {% filter indent %}Default: `{{ node.default | repr }}`
 
 {% if node.version_added %}
@@ -42,7 +42,7 @@ Version added: `{{ node.version_added }}`
 
 {% endif %}
 {% if node.optional is not none %}
-Required: `{{ "yes" if node.required else "no" }}`
+Required: `{{ "no" if node.optional else "yes" }}`
 
 {% endif %}
 {{ node.description }}

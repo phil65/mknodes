@@ -7,6 +7,7 @@ import types
 import griffe
 from typing import Any, Literal, TYPE_CHECKING
 
+from mknodes import rendering
 from mknodes.basenodes import mknode
 from mknodes.utils import classhelpers, log, reprhelpers, resources
 
@@ -204,6 +205,11 @@ class MkDocStrings(mknode.MkNode):
         return opts
 
     def to_md_unprocessed(self) -> str:
+        if not rendering.current().has_mkdocstrings:
+            from mknodes.rendering import apidocs
+
+            obj = self.obj if isinstance(self.obj, griffe.Object) else self.obj_path
+            return apidocs.api_docs(obj, self.options)
         md = f"::: {self.obj_path}\n"
         if not self.options:
             return md

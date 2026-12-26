@@ -194,3 +194,29 @@ async def test_async_icon_is_fetched_once(fetch: FakeFetch):
     assert await iconcache.get_icon_svg_async("mdi:file|mdi:folder") == first
     assert iconcache.get_icon_svg("mdi:folder") == first[len(first) // 2 :]
     assert len(fetch.calls) == 2  # noqa: PLR2004
+
+
+@pytest.mark.parametrize(
+    ("icon", "key"),
+    [
+        (":material-symbols-home:", "material-symbols:home"),
+        (":material-symbols-light-mode:", "material-symbols:light-mode"),
+        (":material-home:", "mdi:home"),
+        (":simple-icons-python:", "simple-icons:python"),
+        (":simple-python:", "simple-icons:python"),
+        (":simple-line-icons-fire:", "simple-line-icons:fire"),
+        (":fluent-emoji-cat:", "fluent-emoji:cat"),
+        ("material-symbols-home", "material-symbols:home"),
+        ("flag-outline", "mdi:flag-outline"),
+        ("flag-us-1x1", "flag:us-1x1"),
+        ("folder", "mdi:folder"),
+    ],
+)
+def test_pyconify_key(monkeypatch: pytest.MonkeyPatch, icon: str, key: str):
+    from mknodes.rendering.github import icon_img
+
+    sets = ["flag", "fluent", "fluent-emoji", "material-symbols", "material-symbols-light"]
+    sets += ["mdi", "simple-icons", "simple-line-icons"]
+    monkeypatch.setattr(iconcache, "get_icon_prefixes", lambda: sets)
+    assert iconcache.get_pyconify_key(icon) == key
+    assert f"/{key.replace(':', '/')}.svg" in icon_img(icon)

@@ -23,6 +23,11 @@ if TYPE_CHECKING:
 
 logger = log.get_logger(__name__)
 HEADER_REGEX = re.compile(r"^(#{1,6}) (.*)")
+# A blank line or the start of a block (list, code, admonition, tab, quote, table, HTML, ...)
+BLOCK_REGEX = re.compile(
+    r"^\s*$|^\s*(?:[*+-]\s|\d+[.)]\s|```|~~~|!!!|\?\?\?|===|///|:::|[>|<#])", re.MULTILINE
+)
+INLINE_HTML_RE = re.compile(r"<(a|b|i|em|strong|code|kbd|span|img|svg|body)[\s>/]")
 
 
 @functools.lru_cache
@@ -269,7 +274,7 @@ class MkNode:
     def get_tree_repr(
         self,
         max_depth: int | None = None,
-        style: treestyles.TreeStyleStr | tuple[str, str, str, str] | None = None,
+        style: treestyles.TreeStyleStr | tuple[str, ...] | None = None,
         detailed: bool = True,
     ) -> str:
         def formatter(x: object) -> str:
@@ -567,20 +572,34 @@ class MkNode:
         return self.annotations.annotate_text(text) if self.annotations else text
 
     def attach_css_classes(self, text: str) -> str:
-        """Attach CSS classes to given markdown in attr-list style.
+        """Attach CSS classes to given markdown.
 
         Can be reimplemented if non-default behavior is needed.
-        Default behavior is appending the css class snippet with a space
-        as separator.
+        Headers, links, images and paragraphs get an attribute list (`{: .class}`).
+        Python-Markdown doesn't accept it for anything else, this gets wrapped into
+        a `<div>` (inline HTML into a `<span>`).
 
         Args:
             text: Markdown to annote
         """
-        if not self.mods.css_classes:
+        import mknodes as mk
+
+        if not self.mods.css_classes or not text.strip():
             return text
-        classes = " ".join(f".{kls_name}" for kls_name in self.mods.css_classes)
-        text += f"{self.ATTR_LIST_SEPARATOR}{{: {classes}}}"
-        return text
+        classes = " ".join(self.mods.css_classes)
+        attr_list = "{: " + " ".join(f".{name}" for name in self.mods.css_classes) + "}"
+        stripped = text.strip("\n")
+        is_html = stripped.startswith("<")
+        if INLINE_HTML_RE.match(stripped) and not re.search(r"\n\n|<div\b", stripped):
+            return f'<span class="{classes}">{stripped}</span>'
+        if stripped.startswith(":::") or HEADER_REGEX.fullmatch(stripped):
+            return f"{text}{self.ATTR_LIST_SEPARATOR}{attr_list}"
+        if self.ATTR_LIST_SEPARATOR != " " and not is_html and not stripped.startswith("///"):
+            return f"{text}{self.ATTR_LIST_SEPARATOR}{attr_list}"
+        if not is_html and not BLOCK_REGEX.search(stripped):  # one paragraph
+            in_cell = isinstance(self.parent, mk.MkTable) and "\n" not in stripped
+            return f"{stripped}{' ' if in_cell else '\n'}{attr_list}"
+        return f'<div class="{classes}" markdown="1">\n\n{stripped}\n\n</div>'
 
     @property
     def resolved_parts(self) -> tuple[str, ...]:

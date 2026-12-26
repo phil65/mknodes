@@ -38,6 +38,8 @@ logger = log.get_logger(__name__)
 
 CACHE_DIR_ENV_VAR = "MKNODES_CACHE_DIR"
 _UNRESOLVED = "_"
+# Slugs of icon sets which start like an alias of MkDocs-Material (`:material-`, `:simple-`).
+ICON_SET_SLUGS = (":material-symbols-", ":simple-icons-", ":simple-line-icons-")
 _memory_cache: dict[pathlib.Path, str] = {}
 
 
@@ -68,7 +70,8 @@ def _local_key(icon: str) -> str:
     for k, v in icons.PYCONIFY_TO_PREFIXES.items():
         path = f"{v.replace('-', '/')}/"
         icon = icon.replace(path, f"{k}:")
-        icon = icon.replace(f":{v}-", f"{k}:")
+        if not icon.strip().startswith(ICON_SET_SLUGS):
+            icon = icon.replace(f":{v}-", f"{k}:")
     icon = icon.strip().strip(":")
     if (count := icon.count(":")) > 1:
         icon = icon.replace(":", "-", count - 1)
@@ -165,16 +168,24 @@ def get_pyconify_key(icon: str) -> str:
     Like jinjarope's ``get_pyconify_key``, but the list of icon sets is only needed
     (and read from the inputs store during builds) for specs without a prefix
     separator, like ":fa-brands-github:". The longest matching icon set prefix wins,
-    specs without a known prefix fall back to "mdi".
+    specs without a known prefix (also "flag-outline", there is a set "flag" without
+    such an icon) are "mdi" icons.
 
     Args:
         icon: Icon spec ("mdi:file", "material/file", ":material-file:", "fa-brands-github")
     """
+    from jinjarope import icons
+
     key = _local_key(icon)
     if ":" in key:
         return key
     for prefix in sorted(get_icon_prefixes(), key=len, reverse=True):
         if key.startswith(f"{prefix}-"):
+            index = icons.load_icon_index()  # (the name can fit several sets)
+            if entry := index.get(f":{key}:"):
+                return entry["path"]
+            if f":mdi-{key}:" in index:
+                break
             return f"{prefix}:{key.removeprefix(f'{prefix}-')}"
     return f"mdi:{key}"
 

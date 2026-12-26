@@ -88,3 +88,28 @@ def test_codeinclude_keeps_indentation(tmp_path: pathlib.Path):
     html = md.convert('!!! note\n\n    @@@codeinclude "a.py"\n')
     admonition = html.split('<div class="admonition note">')[1]
     assert -1 < admonition.find("<pre") < admonition.find("</div>")
+
+
+def _convert_block(text: str) -> str:
+    extensions = ["pymdownx.superfences", "toc", "mknodes.mdext"]
+    md = markdown.Markdown(extensions=extensions)
+    return md.convert(f"/// mknodes\n{text}\n///\n") + md.toc  # ty: ignore[unresolved-attribute]
+
+
+def test_mknodes_block_with_svg():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+    html = _convert_block(f'a {svg}<use xlink:href="#a"></use></svg> b')
+    assert '<p>a <svg><use xlink:href="#a"></use></svg> b</p>' in html
+
+
+def test_mknodes_block_with_html_which_is_no_xml():
+    html = _convert_block('a<br>`*x*`\n\n```python\ns = "**b**"\n```')
+    assert "<p>a<br><code>*x*</code></p>" in html
+    assert "**b**" in html
+
+
+def test_mknodes_block_does_not_format_code_twice():
+    html = _convert_block('## The *head*\n\n`a_*x*_` *b*\n\n```python\ns = "**b** [a](b)"\n```')
+    assert "<code>a_*x*_</code> <em>b</em>" in html
+    assert "**b** [a](b)" in html
+    assert '<a href="#the-head">The head</a>' in html

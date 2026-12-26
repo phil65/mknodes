@@ -105,9 +105,8 @@ class GeneratorSettings:
     `conf.py` variable (e.g. `html_theme_options`, `suppress_warnings`).
     """
     jinja_engine: str | None = None
-    """Template engine for the Jinja templates: `jinja2` or `minijinja` (needs the
-    `minijinja` extra). Default: the `MKNODES_JINJA_ENGINE` environment variable, else
-    `jinja2`. See `jinjarope.engine` for the differences."""
+    """Template engine for the Jinja templates (only `minijinja`). Default: the
+    `MKNODES_JINJA_ENGINE` environment variable, else `minijinja`."""
     jinja_loaders: list[dict[str, Any]] | None = None
     jinja_extensions: list[str] | None = None
     jinja_block_start_string: str | None = None

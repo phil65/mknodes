@@ -3,7 +3,12 @@
 from dataclasses import dataclass
 import re
 import tomllib
-from typing import Literal
+from typing import Any, Literal
+
+from mknodes.utils import log
+
+
+logger = log.get_logger(__name__)
 
 
 @dataclass
@@ -51,28 +56,55 @@ def parse_dependencies(
 
     match source:
         case "extras":
+            table = "project.optional-dependencies"
             optional_deps = data.get("project", {}).get("optional-dependencies", {})
         case "groups":
+            table = "dependency-groups"
             optional_deps = data.get("dependency-groups", {})
 
     if not optional_deps:
         return []
 
     # Extract comments from raw content
-    comments = _extract_comments(toml_content, set(optional_deps.keys()))
+    comments = _extract_comments(toml_content, set(optional_deps.keys()), table)
 
     return [
         DependencyGroup(
             name=name,
-            dependencies=list(deps),
+            dependencies=_resolve_includes(name, optional_deps),
             description=comments.get(name),
         )
-        for name, deps in optional_deps.items()
+        for name in optional_deps
     ]
 
 
-def _extract_comments(toml_content: str, dep_names: set[str]) -> dict[str, str]:
-    """Extract inline comments for each dependency group.
+def _resolve_includes(
+    name: str, groups: dict[str, list[Any]], parents: tuple[str, ...] = ()
+) -> list[str]:
+    """Return the dependencies of a group, including the ones of included groups (PEP 735).
+
+    Entries which can't be resolved (unknown groups, cycles) are left out.
+    """
+    normalized = {_normalize(key): key for key in groups}
+    result: list[str] = []
+    for entry in groups[name]:
+        if isinstance(entry, str):
+            result.append(entry)
+        elif isinstance(entry, dict) and "include-group" in entry:
+            included = normalized.get(_normalize(entry["include-group"]))
+            if included is None or included in (*parents, name):
+                logger.warning("Can't include group %r in %r", entry["include-group"], name)
+                continue
+            result += _resolve_includes(included, groups, (*parents, name))
+    return list(dict.fromkeys(result))
+
+
+def _normalize(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _extract_comments(toml_content: str, dep_names: set[str], table: str) -> dict[str, str]:
+    """Extract inline comments for each dependency group of given table.
 
     Handles both single-line and multi-line array definitions.
     """
@@ -84,8 +116,17 @@ def _extract_comments(toml_content: str, dep_names: set[str]) -> dict[str, str]:
     closing_pattern = re.compile(r"^\s*\]\s*#\s*(.+)$")
     # Pattern for multi-line opening: `name = [`
     opening_pattern = re.compile(r"^([\w-]+)\s*=\s*\[\s*$")
+    # Pattern for table headers: `[dependency-groups]`
+    table_pattern = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(#.*)?$")
     current_dep: str | None = None
+    current_table = ""
     for line in lines:
+        if not current_dep and (match := table_pattern.match(line)):
+            current_table = re.sub(r"\s*\.\s*", ".", match.group(1).replace('"', ""))
+            continue
+        if current_table != table:
+            continue
+
         # Check single-line definition
         if match := single_line_pattern.match(line):
             name, comment = match.groups()

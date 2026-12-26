@@ -124,6 +124,33 @@ class PyProjectDistribution(metadata.Distribution):
         return "\n".join(sections)
 
 
+class DistributionEntryPoints(epregistry.ModuleEntryPointRegistry[Any]):
+    """The entry points of a distribution (also of one which is not installed)."""
+
+    def __init__(self, distribution: metadata.Distribution, module: str | None = None) -> None:
+        super().__init__(module)
+        self._entry_points: dict[str, list[metadata.EntryPoint]] = {}
+        for ep in distribution.entry_points:
+            self._entry_points.setdefault(ep.group, []).append(ep)
+
+    @property
+    def cache(self) -> dict[str, list[metadata.EntryPoint]]:
+        """The entry points by group."""
+        return self._entry_points
+
+
+def load_command(entry_points: epregistry.ModuleEntryPointRegistry[Any]) -> Any:
+    """Return the object of the first console script (None: no script, or not importable)."""
+    if not (scripts := entry_points.get_group("console_scripts")):
+        return None
+    try:
+        return scripts[0].load()
+    except Exception as e:  # noqa: BLE001
+        # The dependencies of a project which is not installed can be missing.
+        logger.warning("Could not load the command %s: %r", scripts[0].value, e)
+        return None
+
+
 class PackageInfo:
     """Class containing metadata.distribution-related information."""
 
@@ -204,12 +231,9 @@ class PackageInfo:
     @functools.cached_property
     def keywords(self) -> list[str]:
         """Return a list of keywords from metadata."""
-        kw = self.metadata.get("keywords", [])
-        if kw and "," in kw[0]:
-            return kw[0].split(",")
-        if kw:
-            return kw
-        return []
+        # (`metadata.json` splits the field at spaces)
+        text = self.distribution.metadata.get("Keywords") or ""
+        return [kw.strip() for kw in text.split("," if "," in text else None) if kw.strip()]
 
     @functools.cached_property
     def classifier_map(self) -> collections.defaultdict[str, list[str]]:
@@ -310,18 +334,17 @@ class PackageInfo:
     @functools.cached_property
     def cli_info(self) -> clinspector.CommandInfo | None:
         """Return a CLI info object containing infos about all CLI commands / options."""
-        if eps := self.entry_points.get_group("console_scripts"):
-            ep = eps[0].load()
-            qual_name = ep.__class__.__module__.lower()
-            if qual_name.startswith(("typer", "click")):
-                return clinspector.get_cmd_info(ep)
+        command = load_command(self.entry_points)
+        qual_name = type(command).__module__.lower()
+        if qual_name.startswith(("typer", "click")):
+            return clinspector.get_cmd_info(command)
         return None
 
     @functools.cached_property
     def entry_points(self) -> epregistry.ModuleEntryPointRegistry[Any]:
         """Get entry points for this package."""
         name = epregistry.distribution_to_package(self.package_name, fallback=True)
-        return epregistry.ModuleEntryPointRegistry(name)
+        return DistributionEntryPoints(self.distribution, name)
 
 
 if __name__ == "__main__":

@@ -103,7 +103,8 @@ class MaterialTheme(theme.Theme):
 
     def __init__(self, **kwargs: Any) -> None:
         self._foreground_color: Any = None
-        self.classic_admonition_style = True
+        self.classic_admonition_style = False
+        """Admonitions with a border on the left side only."""
         self.tooltip_width: int | None = None
         self.content_area_width: int | None = None
         self.default_icons: dict[IconTypeStr, str] = {}
@@ -128,7 +129,7 @@ class MaterialTheme(theme.Theme):
             alternating_table_colors=self.alternating_table_colors,
             tooltip_width=self.tooltip_width,
             content_area_width=self.content_area_width,
-            default_icons=self.default_icons,
+            default_icons={ICON_TYPE[k]: svg for k, svg in self.default_icons.items()},
             status_icons=list(self.status_icons.values()),
             accent_fg_color=self.accent_fg_color,
             primary_bg_color=self.primary_bg_color,

@@ -37,11 +37,10 @@ dependencies and must not be imported by library code (`MkPluginFlow` was remove
   `pyproject.py`, `linkprovider.py`, registries for packages/repos/griffe.
 - `jinja/`: node environments exposing all nodes as filters/globals: `NodeEnvironmentBase`
   (`nodeenvironment.py`, engine-independent, uses jinjarope's `TemplateEngine` protocol),
-  `NodeEnvironment` (Jinja2, default) and `MiniJinjaNodeEnvironment` (`minijinjaenv.py`,
-  `minijinja` package, a core dependency); `create_node_environment()` picks one (`jinja_engine` setting /
-  `--jinja-engine` / `MKNODES_JINJA_ENGINE`). `filters.py`. Registered as
-  `jinjarope.environment` entry point. Templates must work with both engines (no `obj._x`:
-  use the `getattr` filter; CI runs the tests with `MKNODES_JINJA_ENGINE=minijinja` too).
+  `NodeEnvironment` (`minijinja` package, the only engine since jinjarope 2.0 dropped Jinja2);
+  `create_node_environment()` creates it (`jinja_engine` setting / `--jinja-engine` /
+  `MKNODES_JINJA_ENGINE`: other names are errors). `filters.py`. Registered as
+  `jinjarope.environment` entry point. Templates can't use `obj._x`: use the `getattr` filter.
   Nodes created by a template are collected **per render** (`NodeEnvironment.render_nodes()`
   -> `RenderResult(markdown, nodes, children, resources)`, collector in a context variable; nested
   renders of the same env add to the outer one). Templates are sync (no `enable_async`);

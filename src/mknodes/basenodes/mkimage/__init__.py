@@ -1,3 +1,4 @@
+import html
 import pathlib
 
 from typing import TYPE_CHECKING, Any, Literal
@@ -106,6 +107,31 @@ class MkImage(mknode.MkNode):
             url = self.ctx.links.get_url(self.target, from_page=self.parent_page)
             markdown_link = f"[{markdown_link}]({url})"
         return markdown_link
+
+    def to_picture(self) -> str:
+        """Return the image as `<picture>`, in a Markdown link if there is a target.
+
+        Used by the flavours without attribute lists (GitHub, MyST, mdBook).
+        """
+        attrs = {
+            "alt": self.caption or self.title,
+            "src": self.path,
+            "title": self.title,
+            "width": self.width,
+            "align": self.align,
+            "loading": "lazy" if self.lazy else None,
+        }
+        text = "".join(f' {k}="{html.escape(str(v))}"' for k, v in attrs.items() if v or k == "alt")
+        lines = [f"<img{text}>"]
+        if dark := self.path_dark_mode:
+            source = '<source media="(prefers-color-scheme: {})" srcset="{}">'
+            sources = [("dark", dark), ("light", self.path)]
+            lines = [*(source.format(mode, html.escape(path)) for mode, path in sources), *lines]
+        picture = "\n".join(["<picture>", *(f" {line}" for line in lines), "</picture>"])
+        if self.target is None or self.target == "":  # (an empty page is false, too)
+            return picture
+        url = self.ctx.links.get_url(self.target, from_page=self.parent_page)
+        return f"[{picture}]({url})" if url else picture
 
 
 if __name__ == "__main__":
