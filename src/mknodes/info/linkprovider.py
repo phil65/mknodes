@@ -60,7 +60,7 @@ def linked(identifier: str, title: str | None = None) -> str:
     return f"[{title or identifier}]({url})"
 
 
-def _find_page(nav: mk.MkNav) -> mk.MkPage | None:
+def find_page(nav: mk.MkNav) -> mk.MkPage | None:
     """Return the page to show for a nav: its index page, else the first page below it."""
     import mknodes as mk
 
@@ -70,7 +70,7 @@ def _find_page(nav: mk.MkNav) -> mk.MkPage | None:
     for item in items:
         match item:
             case mk.MkNav():
-                if (page := _find_page(item)) is not None:  # (pages without content are falsy)
+                if (page := find_page(item)) is not None:  # (pages without content are falsy)
                     return page
             case mk.MkPage() if item.resolved_metadata.inclusion_level is not False:
                 return item
@@ -274,7 +274,7 @@ class LinkProvider:
             nav: The Nav to link to
             from_page: The page the link will be placed on (see `url_for_page`)
         """
-        page = _find_page(nav)
+        page = find_page(nav)
         return self.url_for_page(page, from_page) if page is not None else ""
 
     def url_for_page(self, page: mk.MkPage, from_page: mk.MkPage | None = None) -> str:

@@ -9,7 +9,7 @@ from urllib import parse
 
 import yaml
 
-from mknodes.basenodes import mkcode
+from mknodes.basenodes import mkcode, mklink
 from mknodes.navs import mknav
 from mknodes.pages import metadata, mkpage
 from mknodes.utils import classhelpers, helpers, log
@@ -77,6 +77,11 @@ def str2node(
         page += mk.MkText(path, render_jinja=True)
         return page
     return mk.MkPage.from_file(path, title=name, parent=parent, **kwargs)
+
+
+def _is_link(target: str) -> bool:
+    """Return whether the target of a SUMMARY.md entry is a URL of another website."""
+    return bool(re.match(r"(https?://|mailto:)", target, re.IGNORECASE))
 
 
 def _add_file_content(page: mk.MkPage, path: pathlib.Path) -> None:
@@ -194,10 +199,11 @@ class NavParser:
         the input text, a new sub-nav is created. The method supports all SUMMARY.md
         options except wildcards.
 
-        The method processes three main patterns in the input text:
+        The method processes these patterns in the input text:
         1. Section and folder: Creates a subnav from a SUMMARY.md or index.py file.
         2. Section and file: Creates a page or a subnav with an index page.
         3. Section only: Creates a subnav from the indented lines following it.
+        4. Title and URL: Creates a link in the menu.
 
         Args:
             text: The input text to parse, formatted like a SUMMARY.md file.
@@ -223,9 +229,22 @@ class NavParser:
         """
         lines = text.splitlines()
         for i, line in enumerate(lines):
+            # * [Example](https://example.com)
+
+            if (m := re.match(SECTION_AND_FILE_RE, line)) and _is_link(m[2]):
+                if unindented := helpers.get_indented_lines(lines[i + 1 :]):
+                    # A section can't be a link: the link is its first entry.
+                    subnav = mknav.MkNav(m[1], parent=self._nav)
+                    subnav.nav.add(m[1], mklink.MkLink(m[2], m[1], parent=subnav))
+                    subnav.parse.text("\n".join(unindented), path=path, **kwargs)
+                    self._nav.nav.add(m[1], subnav)
+                else:
+                    self._nav.nav.add(m[1], mklink.MkLink(m[2], m[1], parent=self._nav))
+                logger.debug("Created link %s to %s", m[1], m[2])
+
             # * [Example](example_folder/)
 
-            if m := re.match(SECTION_AND_FOLDER_RE, line):
+            elif m := re.match(SECTION_AND_FOLDER_RE, line):
                 folder_path = path.parent / m[2]
                 if (file_path := (folder_path / "SUMMARY.md")).exists():
                     subnav = mknav.MkNav(m[1], parent=self._nav)

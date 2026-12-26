@@ -137,6 +137,8 @@ class Navigation:
         match node:
             case mknav_module.MkNav() | mkpage.MkPage():
                 self.add(node.title, node)
+            case mklink.MkLink():
+                self.add(node.get_title(), node)
             case _:
                 raise TypeError(node)
 
@@ -232,10 +234,8 @@ class Navigation:
                     target = pathlib.PurePath(item.resolved_file_path).as_posix()
                     get_section(path[:-1]).append(output.NavItem(title, target))
                 case mklink.MkLink():
-                    target = str(item.target)
-                    if "://" not in target:
-                        target = pathlib.PurePath(target).as_posix()
-                    get_section(path[:-1]).append(output.NavItem(title, target))
+                    if target := _get_link_target(item):
+                        get_section(path[:-1]).append(output.NavItem(title, target))
         return items
 
     def to_nav_dict(self) -> dict[str, str | dict[str, Any]]:
@@ -267,10 +267,32 @@ class Navigation:
                 case mknav_module.MkNav():
                     nav[index] = f"{item.title}/"
                 case mklink.MkLink():
-                    nav[index] = str(item.target)
+                    nav[index] = _get_link_target(item)
                 case _:
                     raise TypeError(item)
         return "".join([*lines, *nav.build_literate_nav()])
+
+
+def _get_link_target(link: mklink.MkLink) -> str:
+    """Return the URL / page path for a menu entry (empty: a nav without pages)."""
+    from mknodes.build import output
+    from mknodes.info import linkprovider
+    from mknodes.navs import mknav as mknav_module
+
+    target: Any = link.target
+    if isinstance(target, mknav_module.MkNav):
+        target = linkprovider.find_page(target)
+    match target:
+        case None:
+            return ""
+        case mkpage.MkPage():
+            return pathlib.PurePath(target.resolved_file_path).as_posix()
+        case str() if output.is_external(target):
+            return target
+        case str():
+            return pathlib.PurePath(target).as_posix()
+        case _:
+            return link.get_url()
 
 
 def _items_to_dict(items: list[NavItem]) -> dict[str, str | dict[str, Any]]:

@@ -219,5 +219,35 @@ def test_pages_setting_with_several_entries_in_a_table(tmp_path: pathlib.Path, a
     assert [t for item in output.nav for t in item.iter_targets()] == expected
 
 
+def test_links_in_summary_and_navs():
+    """Entries with a URL are links, not files."""
+    text = (
+        "* [GitHub](https://github.com/phil65)\n"
+        "* [Mail](mailto:me@example.com)\n"
+        "* [Links](https://example.com)\n"
+        "    * [Docs](https://example.com/docs/)\n"
+    )
+    nav = mk.MkNav()
+    nav.parse.text(text, path=pathlib.Path("SUMMARY.md"))
+    section = nav.add_nav("Section")
+    page = section.add_page("Page")
+    nav += mk.MkLink("https://example.org", "Added")
+    nav += mk.MkLink(page, "Same page")
+    nav += mk.MkLink(section, "Same section")
+    nav += mk.MkLink(mk.MkNav("Empty"), "No page")
+    items = DocBuilder().build(nav).nav
+    assert _targets(items) == {
+        "GitHub": "https://github.com/phil65",
+        "Mail": "mailto:me@example.com",
+        "Links": None,
+        "Section": None,
+        "Added": "https://example.org",
+        "Same page": "Section/page.md",
+        "Same section": "Section/page.md",
+    }
+    links = {"Links": "https://example.com", "Docs": "https://example.com/docs/"}
+    assert _targets(items[2].children) == links
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
