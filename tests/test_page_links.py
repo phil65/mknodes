@@ -163,3 +163,64 @@ def test_special_characters_get_encoded():
     assert links.get_url(page) == "https://example.org/C%23%20%28x%29/target/"
     home = nav.add_page("Home", is_index=True)
     assert links.get_url(page, from_page=home) == "C%23%20%28x%29/target.md"
+
+
+@pytest.mark.parametrize(
+    ("base_url", "use_directory_urls", "prefix", "page_path", "home_path"),
+    [
+        ("https://x.org/", True, "https://x.org/", "Guide/target/", ""),
+        ("https://x.org/", False, "https://x.org/", "Guide/target.html", "index.html"),
+        ("", True, "../../", "Guide/target/", ""),
+        ("", False, "../", "Guide/target.html", "index.html"),
+    ],
+)
+def test_card_badge_and_get_url_filter_links(
+    base_url: str,
+    use_directory_urls: bool,
+    prefix: str,
+    page_path: str,
+    home_path: str,
+):
+    root = _create_root(base_url)
+    root.ctx.links.use_directory_urls = use_directory_urls
+    home = root.index_page
+    target = root.nav["Guide"].nav["Target"]
+    page = root.add_nav("Other").add_page("Src")
+    page += mk.MkCard("Target", "https://example.org/a.png", target=target)
+    page += mk.MkCard("Home", "https://example.org/a.png", target=home)
+    page += mk.MkBadge("docs", "target", target=target)
+    page += mk.MkText(
+        "[url-filter]({{ target | get_url }})", render_jinja=True, variables={"target": target}
+    )
+    page.template.announcement_bar = mk.MkText(
+        '<a href="{{ target | get_url }}">bar</a>',
+        render_jinja=True,
+        variables={"target": target},
+    )
+    output = DocBuilder().build(root)
+    markdown = output.pages["Other/src.md"]
+    assert f'<a href="{prefix}{page_path}">' in markdown
+    assert f'<a href="{prefix}{home_path}">' in markdown
+    assert f"<body><a href='{prefix}{page_path}'>" in markdown
+    assert "[url-filter](../Guide/target.md)" in markdown
+    html = output.templates["Other/src.html"]
+    assert f'<a href="{prefix}{page_path}">bar</a>' in html
+
+
+@pytest.mark.parametrize("engine", ["zensical", "mkdocs", "mdbook", "markdown", "sphinx"])
+def test_card_and_badge_links_for_engine(engine: str):
+    renderer = get_writer(engine)(GeneratorSettings()).get_renderer()
+    root = _create_root()
+    target = root.nav["Guide"].nav["Target"]
+    page = root.add_nav("Other").add_page("Src")
+    page += mk.MkCard("Target", "https://example.org/a.png", target=target)
+    page += mk.MkBadge("docs", "target", target=target)
+    output = DocBuilder(flavor=renderer).build(root)
+    markdown = output.pages["Other/src.md"]
+    resolves = engine in {"zensical", "mdbook", "markdown"}
+    url = "../Guide/target.md" if resolves else "../../Guide/target/"
+    assert f'<a href="{url}">' in markdown
+    if engine in {"zensical", "mkdocs"}:
+        assert f"<body><a href='{url}'>" in markdown
+    else:
+        assert "](../Guide/target.md)" in markdown
