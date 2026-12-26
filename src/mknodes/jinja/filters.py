@@ -4,6 +4,9 @@ from typing import TYPE_CHECKING, Any
 import jinjarope
 from jinjarope import htmlfilters
 import minijinja
+import yamling
+
+from mknodes.utils import yamlhelpers
 
 
 if TYPE_CHECKING:
@@ -51,6 +54,21 @@ def get_url(env: NodeEnvironmentBase, target: LinkableType) -> str:
     page = node if isinstance(node, mk.MkPage) else node.parent_page
     with rendering.html_output():
         return node.ctx.links.get_url(target, from_page=page)
+
+
+def load_yaml(text: str, mode: yamlhelpers.YamlModeStr = "safe", **kwargs: Any) -> Any:
+    """Load YAML text.
+
+    Args:
+        text: The text to load
+        mode: "safe" only gives plain data, other tags are errors. "full" also loads files
+              (`!include`) and environment variables (`!ENV`), "unsafe" builds Python objects,
+              too, which can run any code. Only use these two for own text.
+        kwargs: Keyword arguments passed to `yamling.load_yaml`
+    """
+    return yamling.load_yaml(
+        text, mode=yamlhelpers.PlainLoader if mode == "safe" else mode, **kwargs
+    )
 
 
 def to_html(node: mk.MkNode) -> str:

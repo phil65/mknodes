@@ -285,8 +285,8 @@ def _load_markdown_extensions_raw() -> list[Any]:
             logger.debug("mkdocs.yml not found, using fallback extensions")
             return fallback_extensions
 
-        # Load mkdocs.yml (yamling uses unsafe mode by default, supporting !!python/name tags)
-        config = yamling.load_yaml_file(mkdocs_path)
+        # The user's own config: "unsafe" builds the functions of `!!python/name` tags
+        config = yamling.load_yaml_file(mkdocs_path, mode="unsafe")
 
         if not config or "markdown_extensions" not in config:
             logger.debug("No markdown_extensions in mkdocs.yml, using fallback")

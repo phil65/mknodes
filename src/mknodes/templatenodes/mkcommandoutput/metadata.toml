@@ -12,10 +12,11 @@ jinja = """
 {{ ["hatch", "--help"] | MkCommandOutput }}
 """
 
+# Line breaks as `&#10;`: after a blank line, CommonMark would read the output as Markdown.
 [output.html]
 template = """
 <div data-terminal>
-  <span data-ty="input">{{ node.call | join(" ") | e }}</span>
-  <span data-ty>{{ (node.output or "") | e }}</span>
+  <span data-ty="input">{{ (node.call if node.call is string else node.call | join(" ")) | e | replace("\\n", "&#10;") }}</span>
+  <span data-ty>{{ (node.output or "") | e | replace("\\n", "&#10;") }}</span>
 </div>
 """
