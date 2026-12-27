@@ -67,6 +67,36 @@ def test_tool_detection_does_not_search_parent_folders(tmp_path: pathlib.Path) -
     assert "coverage" in detected_local
 
 
+def test_mkdocs_tool_matches_mkdocs_config_not_ruff(tmp_path: pathlib.Path) -> None:
+    ruff_only = tmp_path / "ruff_only"
+    ruff_only.mkdir()
+    (ruff_only / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\n[tool.ruff]\nline-length = 100\n',
+        encoding="utf-8",
+    )
+    detected = {t.identifier for t in tools.get_tools_for_folder(folderinfo.FolderInfo(ruff_only))}
+    assert "ruff" in detected
+    assert "mkdocs" not in detected
+
+    for filename in ("mkdocs.yml", "mkdocs.yaml"):
+        mkdocs_only = tmp_path / f"proj_{filename.replace('.', '_')}"
+        mkdocs_only.mkdir()
+        (mkdocs_only / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
+        (mkdocs_only / filename).write_text("site_name: Demo\n", encoding="utf-8")
+        found = tools.get_tools_for_folder(folderinfo.FolderInfo(mkdocs_only))
+        assert {t.identifier for t in found} == {"mkdocs"}
+        mkdocs_tool = found[0]
+        assert mkdocs_tool.cfg["type"] == "yamlfile"
+        assert mkdocs_tool.cfg["filename"] == filename
+        assert mkdocs_tool.cfg["syntax"] == "yaml"
+        assert mkdocs_tool.cfg["content"] == "site_name: Demo\n"
+        assert mkdocs_tool.setup_cmd is not None
+        assert "mkdocs" in mkdocs_tool.setup_cmd.lower()
+        assert "ruff" not in mkdocs_tool.setup_cmd.lower()
+        assert "mkdocs" in mkdocs_tool.description.lower()
+        assert "ruff" not in mkdocs_tool.description.lower()
+
+
 def test_execute_ext_stdout_is_isolated_per_thread() -> None:
     a_entered = threading.Event()
     b_entered = threading.Event()
