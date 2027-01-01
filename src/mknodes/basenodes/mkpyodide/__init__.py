@@ -153,6 +153,7 @@ class MkPyodideTerminal(mknode.MkNode):
         self.init_code = init_code
         self.height = height
         self.width = width
+        self._has_explicit_id = terminal_id is not None
         self.terminal_id = terminal_id or _default_terminal_id(
             code=self.code,
             imports=self.imports,
@@ -175,14 +176,34 @@ class MkPyodideTerminal(mknode.MkNode):
             ]
         return res
 
+    def _element_id(self) -> str:
+        """The terminal's HTML id, unique on its page.
+
+        Terminals with the same settings get the same default id, so the second and
+        later ones of a page get a numbered suffix (``-2``, ``-3``, ...).
+        """
+        if self._has_explicit_id:
+            return self.terminal_id
+        scope = self.parent_page or self.root
+        same = [
+            node
+            for _, node in scope.iter_nodes()
+            if isinstance(node, MkPyodideTerminal)
+            and not node._has_explicit_id
+            and node.terminal_id == self.terminal_id
+        ]
+        index = next((i for i, node in enumerate(same) if node is self), 0)
+        return self.terminal_id if index == 0 else f"{self.terminal_id}-{index + 1}"
+
     def to_md_unprocessed(self) -> str:
         """Convert the terminal to HTML."""
+        element_id = self._element_id()
         html = f"""
-<div id="{self.terminal_id}" style="height: {self.height}; width: {self.width};"></div>
+<div id="{element_id}" style="height: {self.height}; width: {self.width};"></div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {{
     new PyodideTerminal(
-        document.getElementById('{self.terminal_id}'),
+        document.getElementById('{element_id}'),
         {self.code!r}
     );
 }});

@@ -70,5 +70,30 @@ def test_default_terminal_id_is_deterministic() -> None:
     assert explicit.terminal_id == "custom-id"
 
 
+def test_identical_terminals_on_one_page_get_unique_ids() -> None:
+    import mknodes as mk
+
+    page = mk.MkPage("Terminals")
+    first = mkpyodide.MkPyodideTerminal("print('hello')")
+    second = mkpyodide.MkPyodideTerminal("print('hello')")
+    third = mkpyodide.MkPyodideTerminal("print('hello')")
+    page += first
+    page += second
+    page += third
+
+    ids = [first._element_id(), second._element_id(), third._element_id()]
+    assert ids == [first.terminal_id, f"{first.terminal_id}-2", f"{first.terminal_id}-3"]
+    markdown = page.to_markdown()
+    for element_id in ids:
+        assert markdown.count(f'id="{element_id}"') == 1
+        assert markdown.count(f"getElementById('{element_id}')") == 1
+    # Stable across builds: a new page with the same content gives the same ids.
+    again = mk.MkPage("Terminals")
+    terminals = [mkpyodide.MkPyodideTerminal("print('hello')") for _ in range(3)]
+    for terminal in terminals:
+        again += terminal
+    assert [t._element_id() for t in terminals] == ids
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
